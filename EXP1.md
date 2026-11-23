@@ -51,7 +51,12 @@ Everything lives in `/scratch/$USER`: the repo, the venv at `venvs/mvfp`, data a
 2. **Poses:** each `.traj` line is world→camera (angle-axis + translation); we invert it to camera-to-world and use OpenCV axes. Projecting one frame's depth into a frame 10 steps later gives a median depth error of **1.4–1.6 cm**. The three alternative interpretations give 26–45 cm.
 3. **Gravity is +z.** The image-up direction implied by `sky_direction` averages to +z with 0.82–0.96 consistency in 13 of 14 scans, and reconstructed rooms are about 2.9 m tall along z. Guessing the up axis per scan from camera directions was unreliable, so `--up-axis` defaults to `+z`.
 4. **Boxes are in centimetres** (a table measures 120 × 77 × 120), so they are scaled by 0.01 (`--box-scale`). After scaling, 13–35% of boxes fall inside the camera view per frame.
-5. `visit_id` is `NA` in `metadata.csv`, so the internal train/val split groups by scan, not by venue. The official Validation fold, used as the test set, is unaffected.
+5. **Image rotation comes from poses, not `sky_direction`.** Across the full set (5,035 scans), the per-frame rotations computed from poses agree within a scan for 98.4% of frames. They disagree with Apple's `sky_direction` in about 17% of scans (e.g. 415 `Down` scans need no rotation, and 64 `Up` scans need k=3). Raw-vs-rotated contact sheets show the pose-based rotation is upright in every disagreeing case checked, so the metadata is unreliable there.
+6. `visit_id` is `NA` in `metadata.csv`, so the internal train/val split groups by scan, not by venue. The official Validation fold, used as the test set, is unaffected.
+
+### Full dataset
+- 5,047 scans downloaded (4,499 Training, 549 Validation), 0 failures; 12 scans skipped by prep (fewer than 32 frames), leaving **5,035** (4,486 Training, 549 Validation).
+- Packed images: 17 GB in `/scratch/$USER/arkit_packed`.
 
 ### Pilot numbers (59 Training scans)
 - Present classes visible in K random views (out of 32): 34.9% at K=2, 47.5% at K=4, 80.5% at K=8, 86.5% at K=16. Half the objects are unseen at K=4, so there is real headroom.
