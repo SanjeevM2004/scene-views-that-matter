@@ -139,7 +139,9 @@ def main():
                     best = score
                     torch.save(state, out / "best.pt")
                 torch.save(state, ckpt_path)
-    print(f"done. best val k4 loss {best:.4f}", flush=True)
+    print(f"done. best val k4 loss {best:.4f}; {step} steps in {time.time()-t0:.0f}s", flush=True)
+    if device.type == "cuda":
+        print(f"peak GPU memory {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB", flush=True)
 
 
 if __name__ == "__main__":

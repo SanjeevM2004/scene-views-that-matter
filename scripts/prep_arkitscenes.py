@@ -99,9 +99,22 @@ def read_metadata(path):
     out = {}
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
-            row = {k.strip().lower(): v for k, v in row.items()}
-            out[str(row.get("video_id"))] = row
+            row = {k.strip().lower(): (v or "").strip() for k, v in row.items()}
+            vid = _norm_id(row.get("video_id"))
+            row["visit_id"] = _norm_id(row.get("visit_id"))     # "" when NA/missing
+            out[vid] = row
     return out
+
+
+def _norm_id(x) -> str:
+    """'40753679', '40753679.0' -> '40753679'; 'NA', 'nan', '' -> ''."""
+    x = (x or "").strip()
+    if x.lower() in ("", "na", "nan", "none"):
+        return ""
+    try:
+        return str(int(float(x)))
+    except ValueError:
+        return x
 
 
 # ------------------------------------------------------------------ geometry

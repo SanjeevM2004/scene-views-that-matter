@@ -9,5 +9,5 @@
 set -euo pipefail
 source "${SLURM_SUBMIT_DIR:-.}/slurm/env.sh"   # submit from the repo root
 run python scripts/prep_arkitscenes.py --root "$DATA/3dod" \
-    --metadata "$DATA/metadata.csv" --out data/arkit_manifest.jsonl --workers 32 \
+    --metadata "$DATA/3dod/metadata.csv" --out data/arkit_manifest.jsonl --workers 32 \
     --camera-convention "${CONVENTION:-opencv}" --up-axis "${UP_AXIS:-auto}"
