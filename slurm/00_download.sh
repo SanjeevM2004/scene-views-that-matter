@@ -17,4 +17,4 @@ if [ "$N" -gt 0 ]; then
 fi
 echo "downloading $(($(wc -l < "$SPLITS") - 1)) scans listed in $SPLITS"
 run python "$DATA/ARKitScenes/download_data.py" 3dod --video_id_csv "$SPLITS" --download_dir "$DATA"
-echo "size on disk: $(du -sh "$DATA/3dod" | cut -f1)  scans with poses: $(find "$DATA/3dod" -name lowres_wide.traj | wc -l)"
+echo "scan dirs: $(ls "$DATA/3dod/Training" 2>/dev/null | wc -l) Training, $(ls "$DATA/3dod/Validation" 2>/dev/null | wc -l) Validation"
