@@ -1,0 +1,43 @@
+# Experiment 1: K posed views -> scene latent z -> predict unseen views' DINOv2 CLS.
+features_dir: data/arkit_features      # output of scripts/extract_features.py
+out_dir: runs/exp1/seed0
+seed: 0
+device: auto
+
+data:
+  n_views: 16        # views drawn per scan per step (out of 32 candidates)
+  k_min: 2           # context size sampled uniformly in [k_min, k_max] per batch
+  k_max: 8
+  val_frac: 0.1      # fraction of Training-fold visits held out for validation
+  num_workers: 4
+
+model:
+  feat_dim: 768
+  d: 384
+  n_latents: 8
+  enc_layers: 4
+  pred_layers: 2
+  heads: 6
+  mlp_ratio: 4
+  dropout: 0.0
+
+train:
+  steps: 20000
+  batch_size: 64
+  lr: 3.0e-4
+  weight_decay: 0.05
+  warmup: 1000
+  grad_clip: 1.0
+  eval_every: 1000
+  eval_ks: [2, 4, 8]
+  eval_reps: 3
+  amp: true          # bf16 autocast on CUDA only
+
+probe:
+  ks: [2, 4, 8, 16]
+  epochs: 60
+  batch_size: 128
+  lr: 1.0e-3
+  weight_decay: 0.05
+  eval_reps: 5       # fixed random view subsets per test scan
+  min_pos: 5

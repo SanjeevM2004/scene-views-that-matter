@@ -1,0 +1,3 @@
+# Keep shell/Slurm scripts LF so they run on the HPC even if copied from Windows
+*.sh text eol=lf
+*.sbatch text eol=lf

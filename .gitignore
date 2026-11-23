@@ -1,2 +1,11 @@
 commands.txt
 ProjectProposal.txt
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+data/
+runs/
+*.pt
+*.npy
+slurm-*.out
