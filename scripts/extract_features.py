@@ -26,25 +26,54 @@ MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
+def load_scan(rec, root: Path, long_side: int) -> np.ndarray:
+    """Upright, resized views of one scan as uint8 [V, H, W, 3] (H, W multiples of 14)."""
+    imgs = []
+    for rel in rec["frames"]:
+        im = np.asarray(Image.open(root / rel).convert("RGB"))
+        im = np.rot90(im, rec["rot_k"]).copy()
+        h, w = im.shape[:2]
+        s = long_side / max(h, w)
+        nh, nw = int(round(h * s / 14)) * 14, int(round(w * s / 14)) * 14
+        imgs.append(np.asarray(Image.fromarray(im).resize((nw, nh), Image.BICUBIC), dtype=np.uint8))
+    return np.stack(imgs)
+
+
 class ScanImages(Dataset):
-    def __init__(self, records, image_root: Path, long_side: int):
-        self.records, self.root, self.long = records, image_root, long_side
+    """uint8 [V,H,W,3] per scan, from PNGs or from a --pack-dir written by --pack-only."""
+
+    def __init__(self, records, image_root: Path, long_side: int, pack_dir=None):
+        self.records, self.root, self.long, self.pack = records, image_root, long_side, pack_dir
 
     def __len__(self):
         return len(self.records)
 
     def __getitem__(self, i):
-        rec = self.records[i]
-        imgs = []
-        for rel in rec["frames"]:
-            im = np.asarray(Image.open(self.root / rel).convert("RGB"))
-            im = np.rot90(im, rec["rot_k"]).copy()
-            h, w = im.shape[:2]
-            s = self.long / max(h, w)
-            nh, nw = int(round(h * s / 14)) * 14, int(round(w * s / 14)) * 14
-            im = np.asarray(Image.fromarray(im).resize((nw, nh), Image.BICUBIC), dtype=np.float32) / 255
-            imgs.append(((im - MEAN) / STD).transpose(2, 0, 1))
-        return torch.from_numpy(np.stack(imgs)), i
+        if self.pack is not None:
+            return torch.from_numpy(np.load(self.pack / f"{i:05d}.npy")), i
+        return torch.from_numpy(load_scan(self.records[i], self.root, self.long)), i
+
+
+def pack(records, args):
+    """CPU-only: decode/rotate/resize every selected view once, one .npy per scan.
+    The GPU job then reads ~5k small arrays instead of ~160k PNGs (keeps the GPU busy)."""
+    from multiprocessing import Pool
+    args.pack_dir.mkdir(parents=True, exist_ok=True)
+    todo = [i for i in range(len(records)) if not (args.pack_dir / f"{i:05d}.npy").exists()]
+    print(f"packing {len(todo)} of {len(records)} scans into {args.pack_dir}", flush=True)
+    with Pool(args.workers) as pool:
+        for n_done, _ in enumerate(pool.imap_unordered(_pack_one, [(i, records[i], args) for i in todo], chunksize=4)):
+            if n_done % 500 == 0:
+                print(f"  {n_done}/{len(todo)}", flush=True)
+    print("packing done", flush=True)
+
+
+def _pack_one(item):
+    i, rec, args = item
+    arr = load_scan(rec, args.image_root, args.long_side)
+    tmp = args.pack_dir / f"{i:05d}.tmp.npy"
+    np.save(tmp, arr)
+    tmp.rename(args.pack_dir / f"{i:05d}.npy")
 
 
 def main():
@@ -55,13 +84,18 @@ def main():
     ap.add_argument("--model", default="facebook/dinov2-base")
     ap.add_argument("--long-side", type=int, default=224)
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--pack-dir", type=Path, default=None, help="pre-decoded images (see --pack-only)")
+    ap.add_argument("--pack-only", action="store_true", help="CPU step: write --pack-dir and exit")
     args = ap.parse_args()
-
-    from transformers import AutoModel  # heavy import only here
 
     records = [json.loads(l) for l in args.manifest.read_text().splitlines() if l.strip()]
     n, v = len(records), len(records[0]["frames"])
     print(f"{n} scans x {v} views", flush=True)
+    if args.pack_only:
+        pack(records, args)
+        return
+
+    from transformers import AutoModel  # heavy import only here
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = AutoModel.from_pretrained(args.model).to(device).eval()
     dim = model.config.hidden_size
@@ -69,11 +103,14 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     cls = np.lib.format.open_memmap(args.out / "cls.npy", "w+", np.float16, (n, v, dim))
     grid = np.lib.format.open_memmap(args.out / "patch2x2.npy", "w+", np.float16, (n, v, 4, dim))
-    dl = DataLoader(ScanImages(records, args.image_root, args.long_side), batch_size=None,
+    dl = DataLoader(ScanImages(records, args.image_root, args.long_side, args.pack_dir), batch_size=None,
                     num_workers=args.workers, pin_memory=True)
+    mean = torch.tensor(MEAN, device=device).view(1, 3, 1, 1)
+    std = torch.tensor(STD, device=device).view(1, 3, 1, 1)
     with torch.no_grad(), torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
         for step, (x, i) in enumerate(dl):
-            x = x.to(device, non_blocking=True)
+            x = x.to(device, non_blocking=True).permute(0, 3, 1, 2).float().div_(255)
+            x = (x - mean) / std
             out = model(pixel_values=x)
             hs = out.last_hidden_state                         # [V, 1+h*w, D], layer-normed
             gh, gw = x.shape[2] // 14, x.shape[3] // 14

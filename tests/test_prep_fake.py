@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import torch
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
@@ -66,8 +67,15 @@ def test_prep_fake_scan(tmp_path):
     # stored poses are upright: world up maps to image up (-y)
     for T in np.array(rec["poses"]):
         assert (T[:3, :3].T @ [0, 0, 1])[1] < -0.9
-    # images load upright as portrait 168x224 after rot90
+    # images load upright as portrait 168x224 after rot90 (uint8 NHWC)
     x, _ = ScanImages([rec], tmp_path, 224)[0]
-    assert x.shape == (32, 3, 224, 168)
+    assert x.shape == (32, 224, 168, 3) and x.dtype == torch.uint8
+    # packed copy (CPU pack step) is identical to decoding the PNGs
+    from extract_features import _pack_one
+    pack_args = argparse.Namespace(image_root=tmp_path, long_side=224, pack_dir=tmp_path / "packed")
+    pack_args.pack_dir.mkdir()
+    _pack_one((0, rec, pack_args))
+    xp, _ = ScanImages([rec], tmp_path, 224, pack_args.pack_dir)[0]
+    assert torch.equal(x, xp)
     frac = prep.inspect(scans, args, {})[vid]
     assert frac["opencv"] > frac["opengl"] + 0.2, frac   # diagnostic picks the true convention
