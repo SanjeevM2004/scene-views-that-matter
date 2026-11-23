@@ -90,3 +90,34 @@ Predictor validation loss at K=4 (lower is better): model 0.266 vs copy-context-
 - Unseen-object AP is about 0.70 for both raw and student at K=4. The probe already infers unseen objects from room-level context, and prediction adds nothing measurable there.
 
 Cost: feature extraction about 4 min, each train+probe run about 11 min on one A100.
+
+## Results: d=768, 3 seeds (2026-11-23)
+`python scripts/summarize_exp1.py runs/exp1/d768`. Test mAP is the mean over seeds 0–2; ± is the std. Paired differences are taken against raw with the same seed, so the test view subsets are identical.
+
+| mode | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| raw | 0.743 ± .002 | 0.781 ± .004 | 0.823 ± .001 | 0.843 ± .007 |
+| untrained | 0.727 ± .000 | 0.772 ± .001 | 0.802 ± .002 | 0.821 ± .001 |
+| student | 0.747 ± .003 | 0.784 ± .003 | 0.815 ± .004 | 0.825 ± .003 |
+| raw + untrained | 0.744 ± .001 | 0.783 ± .002 | 0.823 ± .002 | 0.841 ± .004 |
+| raw + student | 0.746 ± .001 | 0.784 ± .004 | 0.821 ± .005 | 0.839 ± .004 |
+
+Paired difference vs raw (mean [min, max] over seeds):
+
+| mode | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| student | +.005 [+.003, +.006] | +.003 [+.000, +.005] | −.008 [−.012, −.002] | −.018 [−.027, −.008] |
+| raw + untrained | +.001 | +.002 | .000 | −.002 |
+| raw + student | +.003 [+.002, +.005] | +.002 [−.001, +.006] | −.003 | −.004 |
+
+Unseen-object AP at K=4: raw 0.699, student 0.701, raw+student 0.700.
+
+**Conclusion of experiment 1:** the predictive objective is learned well (K=4 validation loss 0.266 vs 0.376 for the context average), but **it adds almost nothing for object presence**:
+- The gain over raw views is +0.003 to +0.005 mAP at K ≤ 4 (consistent in sign at K=2, but tiny), against a 0.062 gap from K=4 to K=16.
+- The fair test confirms it: adding z on top of the raw views gains about +0.001 to +0.003 over the capacity-matched control.
+- At K ≥ 8 the student is worse than raw views. It was trained with K ≤ 8, so K=16 is out of distribution.
+- **Likely cause: the metric.** Object presence is largely predictable from room type: unseen objects already reach about 0.70 AP from the raw views. Predicting a view's single CLS vector also mostly encodes room appearance. Neither the target nor the metric asks for *where* things are.
+
+**Next (experiment 2):** a spatial target and a spatial probe.
+- Target: the unseen view's 2×2 patch grid (already extracted in `patch2x2.npy`) instead of the CLS vector.
+- Probe: **novel-view visibility**. Given z (or the raw views) and the pose of a held-out view, predict which classes that view sees (`vis.npy`). Raw views can't answer this without reasoning about where the camera is, which is exactly what a pose-conditioned scene representation should provide.
