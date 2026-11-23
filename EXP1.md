@@ -70,3 +70,23 @@ python scripts/train_predictor.py --config configs/exp1.yaml --set features_dir=
 python scripts/train_probe.py --config configs/exp1.yaml --mode raw --out runs/smoke/probe_raw.json --set features_dir=data/synthetic probe.epochs=3 data.num_workers=0
 ```
 Synthetic data checks the plumbing only. Don't draw conclusions from it.
+
+## Results: seed 0 (2026-11-23)
+Object-presence mAP on the ARKitScenes Validation fold (549 scans, 5 fixed view subsets per scan). All rows use the same attentive probe on frozen tokens. This is one seed, so differences under about 0.01 may be noise.
+
+| K | raw views | untrained d=384 | student d=384 | untrained d=768 | **student d=768** |
+|---|---|---|---|---|---|
+| 2 | 0.741 | 0.708 | 0.739 | 0.727 | **0.746** |
+| 4 | 0.782 | 0.746 | 0.775 | 0.772 | **0.787** |
+| 8 | 0.822 | 0.791 | 0.805 | 0.800 | 0.820 |
+| 16 | 0.836 | 0.810 | 0.821 | 0.820 | 0.828 |
+
+Predictor validation loss at K=4 (lower is better): model 0.266 vs copy-context-average 0.376 vs copy-nearest-camera 0.495. The prediction task itself is learned well.
+
+**Reading (seed 0):**
+- The objective adds information beyond the architecture: student beats untrained by 0.03 (d=384) and 0.015 (d=768) at K=4.
+- **The student does not beat raw views.** At K=4, d=768 is +0.005 over raw and closes about 9% of the raw K=4 to K=16 gap (0.782 to 0.836), which is within single-seed noise. The pass criterion is not met yet.
+- d=768 beats d=384 at every K, confirming the bottleneck warning (only 93.8% of feature variance fits in 384 dims).
+- Unseen-object AP is about 0.70 for both raw and student at K=4. The probe already infers unseen objects from room-level context, and prediction adds nothing measurable there.
+
+Cost: feature extraction about 4 min, each train+probe run about 11 min on one A100.
