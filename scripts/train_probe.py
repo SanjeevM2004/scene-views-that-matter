@@ -4,6 +4,11 @@ Rows (same AttentiveProbe for all):
   --mode raw        tokens = K raw DINOv2 CLS features            [B,K,768]
   --mode student    tokens = z from a trained predictor checkpoint [B,8,384]
   --mode untrained  tokens = z from a randomly initialised encoder [B,8,384]
+  --mode raw+student / raw+untrained
+                    tokens = [K raw CLS ; z] concatenated along the token axis
+                    [B,K+8,768] (needs model.d == 768). The fair test of whether
+                    z adds information on top of the raw views; raw+untrained
+                    controls for the extra tokens/capacity.
 
   python scripts/train_probe.py --config configs/exp1.yaml --mode student \
       --ckpt runs/exp1/seed0/best.pt --out runs/exp1/seed0/probe_student.json
@@ -33,8 +38,12 @@ from mvfp.utils import get_device, load_config, seed_everything  # noqa: E402
 def build_representation(mode, cfg, ckpt, device):
     if mode == "raw":
         return None, cfg["model"]["feat_dim"]
+    with_raw = mode.startswith("raw+")
+    if with_raw and cfg["model"]["d"] != cfg["model"]["feat_dim"]:
+        raise SystemExit(f"--mode {mode} concatenates raw tokens with z: needs model.d == feat_dim")
     model = MultiViewPredictor(**cfg["model"]).to(device)
-    if mode == "student":
+    model.with_raw = with_raw
+    if mode.endswith("student"):
         ck = torch.load(ckpt, map_location=device, weights_only=False)
         model.load_state_dict(ck["model"])
     model.eval()
@@ -46,7 +55,10 @@ def build_representation(mode, cfg, ckpt, device):
 @torch.no_grad()
 def tokens(encoder, batch):
     f, p = batch["feats"], batch["poses"]
-    return f if encoder is None else encoder.encode_views(f, p)
+    if encoder is None:
+        return f
+    z = encoder.encode_views(f, p)
+    return torch.cat([f, z], dim=1) if encoder.with_raw else z
 
 
 @torch.no_grad()
@@ -91,7 +103,8 @@ def run_k(k, encoder, in_dim, store, views, cfg, device, seed):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
-    ap.add_argument("--mode", choices=["raw", "student", "untrained"], required=True)
+    ap.add_argument("--mode", choices=["raw", "student", "untrained", "raw+student", "raw+untrained"],
+                    required=True)
     ap.add_argument("--ckpt", default=None)
     ap.add_argument("--seed", type=int, default=None, help="defaults to config seed")
     ap.add_argument("--out", required=True)
@@ -99,7 +112,7 @@ def main():
     args = ap.parse_args()
     cfg = load_config(args.config, args.set)
     seed = cfg["seed"] if args.seed is None else args.seed
-    if args.mode == "student" and not args.ckpt:
+    if args.mode.endswith("student") and not args.ckpt:
         ap.error("--ckpt is required for --mode student")
     device = get_device(cfg["device"])
     seed_everything(seed)   # also fixes the random init for --mode untrained
