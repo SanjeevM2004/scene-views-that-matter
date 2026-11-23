@@ -31,22 +31,31 @@ The encoder projects 768 → d at its input, so feature variance outside the top
 
 Caveat: the student is trained with K ≤ 8, so student at K=16 is out of distribution and only a reference point.
 
-## Pipeline
-| step | script | where | cost |
+## Pipeline on NYU HPC Cloud Bursting
+Everything lives in `/scratch/$USER`: the repo, the venv at `venvs/mvfp`, data at `arkitscenes/3dod`, and packed images at `arkit_packed`.
+
+| step | script | where | cost / time |
 |---|---|---|---|
-| 0 | download ARKitScenes 3DOD (frames, poses, boxes) | CPU / data-transfer node | 0 GPU h |
-| 1 | `prep_arkitscenes.py --inspect 20`, then the full run | `n2c48m24` (CPU) | 0 GPU h |
-| 2 | `extract_features.py` | 1× L4 | ~1 GPU h (estimate) |
-| 3 | `train_predictor.py` + 3 probe modes, per seed | 1× L4 | ~1–2 GPU h per seed (estimate) |
+| 0 | `slurm/download_parallel.sh` (16 workers; keeps frames, poses, intrinsics, boxes) | CPU session (`n2c48m24`) | 0 GPU h; ~45 scans/min, ~2 h for 5,047 scans |
+| 1 | `prep_arkitscenes.py` | CPU session | 0 GPU h; minutes |
+| 2a | `extract_features.py --pack-only` (decode, rotate, resize once) | CPU session | 0 GPU h |
+| 2b | `slurm/02_extract.sbatch` (DINOv2-B, ~2.3k img/s, plus `inspect_features.py`) | 1× A100 | ~0.2 GPU h (estimate) |
+| 3 | `slurm/03_train_probe.sbatch` (predictor plus the raw/untrained/student probes) | 1× A100 | under 1 GPU h per seed (estimate) |
 
-Three seeds come to roughly 5–8 GPU hours out of the 300 allocated.
+`slurm/run_exp1.sh` chains steps 1–3: it waits for the download, then submits 2b and 3 with `afterok`.
 
-### Conventions to verify on real data (step 1, `--inspect`)
-These are taken from ARKitScenes documentation and are **unverified** on our copy:
-1. Directory layout and file names (`*_frames/lowres_wide*`, `*_3dod_annotation.json`).
-2. Whether `.traj` is world→camera (we invert it), and whether the camera uses the OpenCV or OpenGL convention. `--inspect` prints the fraction of boxes that fall inside the camera frustum under each; pick the higher one.
-3. Gravity axis: detected from data and expected to be one value for all scans. The upright rotation is checked against `sky_direction`.
-4. Box `normalizedAxes` orientation. This affects visibility only, not labels.
+**Run GPU work only as batch jobs that keep the GPU busy.** An interactive A100 session was shut down after 20 minutes of low GPU use while a download was running. That is why downloading and image decoding happen on the CPU node, and why training samples batches from features held on the GPU (`mvfp.data.DeviceViews`; the CPU DataLoader left the A100 at about 6% use).
+
+### ARKitScenes conventions (verified on real scans, 2026-11-23)
+1. **Layout:** `3dod/<Training|Validation>/<id>/<id>_frames/{lowres_wide,lowres_wide_intrinsics}/<id>_<ts>.{png,pincam}`, plus `lowres_wide.traj` and `<id>_3dod_annotation.json`. Images are 256×192, with about 500 frames per scan.
+2. **Poses:** each `.traj` line is world→camera (angle-axis + translation); we invert it to camera-to-world and use OpenCV axes. Projecting one frame's depth into a frame 10 steps later gives a median depth error of **1.4–1.6 cm**. The three alternative interpretations give 26–45 cm.
+3. **Gravity is +z.** The image-up direction implied by `sky_direction` averages to +z with 0.82–0.96 consistency in 13 of 14 scans, and reconstructed rooms are about 2.9 m tall along z. Guessing the up axis per scan from camera directions was unreliable, so `--up-axis` defaults to `+z`.
+4. **Boxes are in centimetres** (a table measures 120 × 77 × 120), so they are scaled by 0.01 (`--box-scale`). After scaling, 13–35% of boxes fall inside the camera view per frame.
+5. `visit_id` is `NA` in `metadata.csv`, so the internal train/val split groups by scan, not by venue. The official Validation fold, used as the test set, is unaffected.
+
+### Pilot numbers (59 Training scans)
+- Present classes visible in K random views (out of 32): 34.9% at K=2, 47.5% at K=4, 80.5% at K=8, 86.5% at K=16. Half the objects are unseen at K=4, so there is real headroom.
+- CLS variance captured by the top-384 PCA directions: 96.7% (only 1,888 vectors, so this is optimistic). Recheck it on the full set before choosing d=384 over d=768.
 
 ## Local checks (no real data)
 ```
