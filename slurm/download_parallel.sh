@@ -42,4 +42,6 @@ export -f fetch; export DATA URL
 t0=$(date +%s)
 xargs -P "$P" -n 2 bash -c 'fetch "$0" "$1"' < "$LIST"
 rm -f "$LIST"
-echo "done in $(( $(date +%s) - t0 ))s; scans with poses: $(find "$DATA/3dod" -name lowres_wide.traj | wc -l); size $(du -sh "$DATA/3dod" | cut -f1)"
+# Summary via directory listing only: find/du over ~3M files on NFS took >1.5 h and
+# held up run_exp1.sh, which waits for this script to exit.
+echo "done in $(( $(date +%s) - t0 ))s; scan dirs: $(ls "$DATA/3dod/Training" | wc -l) Training, $(ls "$DATA/3dod/Validation" | wc -l) Validation"
