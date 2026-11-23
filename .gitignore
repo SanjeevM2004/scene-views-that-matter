@@ -1,2 +1,8 @@
 commands.txt
 ProjectProposal.txt
+
+.venv/
+__pycache__/
+_DS_Store/
+FrameSelect/framevenv/
+peek/peekvenv/

@@ -6,8 +6,14 @@ from model import SparseToDensePredictor
 def main():
     torch.manual_seed(0)
     torch.set_num_threads(2)
-    model = SparseToDensePredictor(dim=768, target_frames=16,
-                                   encoder_layers=1, decoder_layers=1, dropout=0)
+    model = SparseToDensePredictor(
+             dim=768, 
+             target_frames=16,
+             heads=8,
+             encoder_layers=1,
+             decoder_layers=1,
+             dropout=0.1
+    )
     for k in (4, 6, 8):
         observed = torch.randn(1, k, 768)
         idx = torch.linspace(0, 15, k).round().long().unsqueeze(0)
