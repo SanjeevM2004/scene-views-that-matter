@@ -7,7 +7,7 @@
 #SBATCH --output=slurm-%x-%j.out
 # CPU only: view selection, labels, visibility. No GPU hours used.
 set -euo pipefail
-source "${SLURM_SUBMIT_DIR:-.}/slurm/env.sh"   # submit from the repo root
+source "${REPO:-/scratch/$USER/scene-views-that-matter}/slurm/env.sh"   # repo lives on scratch
 run python scripts/prep_arkitscenes.py --root "$DATA/3dod" \
     --metadata "$DATA/3dod/metadata.csv" --out data/arkit_manifest.jsonl --workers 32 \
     --camera-convention "${CONVENTION:-opencv}" --up-axis "${UP_AXIS:-auto}"

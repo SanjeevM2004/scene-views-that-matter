@@ -10,6 +10,6 @@
 # DINOv2-B on ~5k scans x 32 views; an L4 is enough. Keep image decoding fast
 # (12 workers) so the GPU never idles 20 min (auto-shutdown rule).
 set -euo pipefail
-source "${SLURM_SUBMIT_DIR:-.}/slurm/env.sh"   # submit from the repo root
+source "${REPO:-/scratch/$USER/scene-views-that-matter}/slurm/env.sh"   # repo lives on scratch
 run python scripts/extract_features.py --manifest data/arkit_manifest.jsonl \
     --image-root "$DATA/3dod" --out data/arkit_features --workers 12

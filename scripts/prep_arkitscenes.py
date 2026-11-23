@@ -75,8 +75,12 @@ def read_pincam(path: Path):
     return int(w), int(h), fx, fy, cx, cy
 
 
-def read_boxes(path: Path):
-    """-> list of (label, centroid[3], corners[8,3])."""
+def read_boxes(path: Path, scale: float = 0.01):
+    """-> list of (label, centroid[3], corners[8,3]) in metres.
+
+    ARKitScenes 3DOD boxes are stored in centimetres (verified on real scans:
+    a table is 120 x 77 x 120); trajectories are in metres, hence scale=0.01.
+    """
     data = json.loads(path.read_text())
     boxes = []
     for obj in data.get("data", []):
@@ -84,8 +88,8 @@ def read_boxes(path: Path):
         obb = obj.get("segments", {}).get("obb")
         if obb is None:
             continue
-        c = np.array(obb["centroid"], dtype=np.float64)
-        ext = np.array(obb["axesLengths"], dtype=np.float64) / 2
+        c = np.array(obb["centroid"], dtype=np.float64) * scale
+        ext = np.array(obb["axesLengths"], dtype=np.float64) * scale / 2
         R = np.array(obb["normalizedAxes"], dtype=np.float64).reshape(3, 3).T
         signs = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)])
         corners = c + (signs * ext) @ R.T
@@ -196,7 +200,7 @@ def process_scan(item, args, meta):
             return {"video_id": video_id, "error": f"only {len(frames)} matched frames"}
         fposes = np.array(fposes)
         ann = scan_dir / f"{video_id}_3dod_annotation.json"
-        boxes = read_boxes(ann) if ann.exists() else []
+        boxes = read_boxes(ann, args.box_scale) if ann.exists() else []
         cents = np.array([b[1] for b in boxes]) if boxes else np.zeros((0, 3))
 
         if args.up_axis == "auto":
@@ -267,7 +271,7 @@ def inspect(items, args, meta):
         print(f"\n== {video_id} ({fold}) files: {sorted(p.name for p in scan_dir.iterdir())[:8]}")
         ts, poses = read_traj(fdir / "lowres_wide.traj")
         ann = scan_dir / f"{video_id}_3dod_annotation.json"
-        boxes = read_boxes(ann) if ann.exists() else []
+        boxes = read_boxes(ann, args.box_scale) if ann.exists() else []
         print(f"   traj poses {len(ts)}, pngs {len(list((fdir / 'lowres_wide').glob('*.png')))}, "
               f"boxes {len(boxes)}, labels {Counter(b[0] for b in boxes).most_common(5)}")
         cents = np.array([b[1] for b in boxes]) if boxes else np.zeros((0, 3))
@@ -304,6 +308,7 @@ def main():
     ap.add_argument("--n-views", type=int, default=32)
     ap.add_argument("--fps-alpha", type=float, default=1.0, help="metres per unit (1-cos) in FPS distance")
     ap.add_argument("--ts-tol", type=float, default=0.05)
+    ap.add_argument("--box-scale", type=float, default=0.01, help="annotation units -> metres (ARKitScenes: cm)")
     ap.add_argument("--camera-convention", choices=["opencv", "opengl"], default="opencv")
     ap.add_argument("--up-axis", default="auto", help="auto | +x | -y | +z ...")
     ap.add_argument("--workers", type=int, default=8)

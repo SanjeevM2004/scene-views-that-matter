@@ -5,13 +5,14 @@
 #   N=0  bash slurm/00_download.sh      # everything in the 3DOD train/val split
 # Layout produced: $DATA/3dod/{Training,Validation}/<video_id>/..., $DATA/3dod/metadata.csv
 set -euo pipefail
-source "${SLURM_SUBMIT_DIR:-.}/slurm/env.sh"
+source "${REPO:-/scratch/$USER/scene-views-that-matter}/slurm/env.sh"   # repo lives on scratch
 N=${N:-50}
 mkdir -p "$DATA"
 [ -d "$DATA/ARKitScenes" ] || git clone -q --depth 1 https://github.com/apple/ARKitScenes.git "$DATA/ARKitScenes"
 SPLITS=$DATA/ARKitScenes/threedod/3dod_train_val_splits.csv
 if [ "$N" -gt 0 ]; then
-  { head -1 "$SPLITS"; grep ',Training' "$SPLITS" | head -$((N * 4 / 5)); grep ',Validation' "$SPLITS" | head -$((N / 5)); } > "$DATA/pilot_ids.csv"
+  # awk, not grep|head: with pipefail, head closing the pipe early kills the script
+  awk -F, -v nt=$((N - N / 5)) -v nv=$((N / 5)) '{sub(/\r$/,"")} NR==1 || ($3=="Training" && t++<nt) || ($3=="Validation" && v++<nv)' "$SPLITS" > "$DATA/pilot_ids.csv"
   SPLITS=$DATA/pilot_ids.csv
 fi
 echo "downloading $(($(wc -l < "$SPLITS") - 1)) scans listed in $SPLITS"

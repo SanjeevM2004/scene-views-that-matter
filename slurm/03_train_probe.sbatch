@@ -10,7 +10,7 @@
 # One seed of experiment 1: predictor training + all probe rows.
 #   sbatch --export=ALL,SEED=0 slurm/03_train_probe.sbatch
 set -euo pipefail
-source "${SLURM_SUBMIT_DIR:-.}/slurm/env.sh"   # submit from the repo root
+source "${REPO:-/scratch/$USER/scene-views-that-matter}/slurm/env.sh"   # repo lives on scratch
 SEED=${SEED:-0}
 OUT=runs/exp1/seed$SEED
 run python scripts/train_predictor.py --config configs/exp1.yaml \
