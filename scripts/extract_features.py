@@ -102,13 +102,15 @@ def main():
     # How much of the (layer-normed) CLS variance fits in the model width d?
     # The scene encoder projects 768 -> d, so variance outside the top-d
     # directions is unrecoverable by any predictor.
-    x = np.asarray(cls[:, :8], dtype=np.float32).reshape(-1, dim)
+    x = np.asarray(cls, dtype=np.float32).reshape(-1, dim)       # all views
     x = (x - x.mean(1, keepdims=True)) / (x.std(1, keepdims=True) + 1e-6)
     x = x[np.random.default_rng(0).permutation(len(x))[:20000]]
     ev = np.linalg.svd(x - x.mean(0), compute_uv=False) ** 2
     ev = np.cumsum(ev) / ev.sum()
     print("CLS variance captured by top-d PCA directions: "
-          + ", ".join(f"d={d}: {ev[d - 1]:.3f}" for d in (64, 128, 256, 384, 512) if d <= dim), flush=True)
+          + ", ".join(f"d={d}: {ev[d - 1]:.3f}" for d in (64, 128, 256, 384, 512) if d < min(dim, len(ev))), flush=True)
+    if len(x) < 5 * dim:
+        print(f"  (only {len(x)} vectors: estimates above are optimistic; rerun on the full set)", flush=True)
 
 
 if __name__ == "__main__":

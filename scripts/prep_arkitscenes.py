@@ -43,12 +43,18 @@ AXES = {"x": 0, "y": 1, "z": 2}
 
 # ------------------------------------------------------------------ reading
 def find_scans(root: Path):
+    """Scans laid out as <root>/<Training|Validation>/<id>/<id>_frames/lowres_wide.traj.
+
+    Looks only at that layout (a recursive glob over ~3M files on NFS is very slow).
+    """
     scans = []
-    for traj in sorted(root.rglob("lowres_wide.traj")):
-        scan_dir = traj.parent.parent
-        parts = set(scan_dir.parts)
-        fold = "Training" if "Training" in parts else "Validation" if "Validation" in parts else "unknown"
-        scans.append((scan_dir.name, fold, scan_dir))
+    for fold in ("Training", "Validation"):
+        fdir = root / fold
+        if not fdir.is_dir():
+            continue
+        for scan_dir in sorted(fdir.iterdir()):
+            if (scan_dir / f"{scan_dir.name}_frames" / "lowres_wide.traj").is_file():
+                scans.append((scan_dir.name, fold, scan_dir))
     return scans
 
 
@@ -193,7 +199,7 @@ def process_scan(item, args, meta):
         for png in pngs:
             t = frame_ts(png, video_id)
             j = int(np.argmin(np.abs(ts - t)))
-            if abs(ts[j] - t) <= args.ts_tol:
+            if abs(ts[j] - t) <= args.ts_tol and (fdir / "lowres_wide_intrinsics" / f"{png.stem}.pincam").is_file():
                 frames.append(png)
                 fposes.append(poses[j])
         if len(frames) < args.n_views:
@@ -310,7 +316,9 @@ def main():
     ap.add_argument("--ts-tol", type=float, default=0.05)
     ap.add_argument("--box-scale", type=float, default=0.01, help="annotation units -> metres (ARKitScenes: cm)")
     ap.add_argument("--camera-convention", choices=["opencv", "opengl"], default="opencv")
-    ap.add_argument("--up-axis", default="auto", help="auto | +x | -y | +z ...")
+    # ARKitScenes 3DOD worlds are z-up: verified on real scans, the sky_direction-implied
+    # image-up averages to +z with 0.8-0.96 consistency. "auto" guesses per scan (unreliable).
+    ap.add_argument("--up-axis", default="+z", help="+z (ARKitScenes) | auto | +x | -y ...")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--inspect", type=int, default=0, help="print diagnostics for N scans and exit")

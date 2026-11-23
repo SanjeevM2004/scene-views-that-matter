@@ -16,10 +16,9 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mvfp.data import FeatureStore, ViewSetDataset, worker_init  # noqa: E402
+from mvfp.data import DeviceViews, FeatureStore  # noqa: E402
 from mvfp.model import MultiViewPredictor, prediction_loss, target_features  # noqa: E402
 from mvfp.utils import append_jsonl, get_device, load_config, seed_everything  # noqa: E402
 
@@ -32,16 +31,14 @@ def pose_distance(a, b):
 
 
 @torch.no_grad()
-def evaluate(model, store, idx, cfg, device):
+def evaluate(model, views, cfg):
     model.eval()
     out = {}
     n_views = cfg["data"]["n_views"]
     for k in cfg["train"]["eval_ks"]:
-        ds = ViewSetDataset(store, idx, n_views, fixed=True, reps=cfg["train"]["eval_reps"], seed=1234 + k)
-        dl = DataLoader(ds, batch_size=256, shuffle=False)
         sums, n = {"model": 0.0, "nearest": 0.0, "ctx_mean": 0.0}, 0
-        for b in dl:
-            f, p = b["feats"].to(device), b["poses"].to(device)
+        for b in views.fixed(n_views, cfg["train"]["eval_reps"], seed=1234 + k):
+            f, p = b["feats"], b["poses"]
             cf, cp, tf, tp = f[:, :k], p[:, :k], f[:, k:], p[:, k:]
             pred, _ = model(cf, cp, tp)
             tgt_n = target_features(cf)  # normalized context features
@@ -97,10 +94,9 @@ def main():
         step, best = ck["step"], ck["best"]
         print(f"resumed from step {step}", flush=True)
 
-    ds = ViewSetDataset(store, splits["train"], cfg["data"]["n_views"])
-    dl = DataLoader(ds, batch_size=cfg["train"]["batch_size"], shuffle=True, drop_last=True,
-                    num_workers=cfg["data"]["num_workers"], worker_init_fn=worker_init,
-                    persistent_workers=cfg["data"]["num_workers"] > 0)
+    train_views = DeviceViews(store, splits["train"], device)
+    val_views = DeviceViews(store, splits["val"], device)
+    gen = torch.Generator(device=device).manual_seed(cfg["seed"] * 100003 + step)
     rng = np.random.default_rng(cfg["seed"] + step)
     use_amp = cfg["train"]["amp"] and device.type == "cuda"
     k_min, k_max = cfg["data"]["k_min"], cfg["data"]["k_max"]
@@ -108,37 +104,35 @@ def main():
     t0 = time.time()
     model.train()
     while step < cfg["train"]["steps"]:
-        for b in dl:
-            if step >= cfg["train"]["steps"]:
-                break
-            k = int(rng.integers(k_min, k_max + 1))
-            f, p = b["feats"].to(device), b["poses"].to(device)
-            for g in opt.param_groups:
-                g["lr"] = lr_at(step, cfg)
-            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=use_amp):
-                pred, _ = model(f[:, :k], p[:, :k], p[:, k:])
-            loss = prediction_loss(pred, f[:, k:])
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), cfg["train"]["grad_clip"])
-            opt.step()
-            step += 1
+        k = int(rng.integers(k_min, k_max + 1))
+        b = train_views.random_batch(cfg["train"]["batch_size"], cfg["data"]["n_views"], gen)
+        f, p = b["feats"], b["poses"]
+        for g in opt.param_groups:
+            g["lr"] = lr_at(step, cfg)
+        with torch.autocast(device.type, dtype=torch.bfloat16, enabled=use_amp):
+            pred, _ = model(f[:, :k], p[:, :k], p[:, k:])
+        loss = prediction_loss(pred, f[:, k:])
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), cfg["train"]["grad_clip"])
+        opt.step()
+        step += 1
 
-            if step % 100 == 0:
-                print(f"step {step} k={k} loss {loss.item():.4f} lr {lr_at(step, cfg):.2e} "
-                      f"{time.time()-t0:.0f}s", flush=True)
-            if step % cfg["train"]["eval_every"] == 0 or step == cfg["train"]["steps"]:
-                metrics = evaluate(model, store, splits["val"], cfg, device)
-                metrics["step"] = step
-                append_jsonl(out / "val_log.jsonl", metrics)
-                print("VAL", {k_: round(v, 4) for k_, v in metrics.items()}, flush=True)
-                score = metrics[f"k4/model"] if "k4/model" in metrics else list(metrics.values())[0]
-                state = {"model": model.state_dict(), "opt": opt.state_dict(), "step": step,
-                         "best": min(best, score), "cfg": cfg}
-                if score < best:
-                    best = score
-                    torch.save(state, out / "best.pt")
-                torch.save(state, ckpt_path)
+        if step % 100 == 0:
+            print(f"step {step} k={k} loss {loss.item():.4f} lr {lr_at(step, cfg):.2e} "
+                  f"{time.time()-t0:.0f}s", flush=True)
+        if step % cfg["train"]["eval_every"] == 0 or step == cfg["train"]["steps"]:
+            metrics = evaluate(model, val_views, cfg)
+            metrics["step"] = step
+            append_jsonl(out / "val_log.jsonl", metrics)
+            print("VAL", {k_: round(v, 4) for k_, v in metrics.items()}, flush=True)
+            score = metrics["k4/model"] if "k4/model" in metrics else list(metrics.values())[0]
+            state = {"model": model.state_dict(), "opt": opt.state_dict(), "step": step,
+                     "best": min(best, score), "cfg": cfg}
+            if score < best:
+                best = score
+                torch.save(state, out / "best.pt")
+            torch.save(state, ckpt_path)
     print(f"done. best val k4 loss {best:.4f}; {step} steps in {time.time()-t0:.0f}s", flush=True)
     if device.type == "cuda":
         print(f"peak GPU memory {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB", flush=True)

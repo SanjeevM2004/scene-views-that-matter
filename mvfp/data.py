@@ -87,6 +87,55 @@ class ViewSetDataset(Dataset):
         }
 
 
+class DeviceViews:
+    """All features of a split held on one device; batches are sampled there.
+
+    The whole ARKitScenes store is ~250 MB in fp16, so keeping it on the GPU
+    removes the DataLoader bottleneck (the CPU loader left an A100 at ~6% use,
+    which risks the cluster's 20-minute idle shutdown).
+    Batch dicts match ViewSetDataset items: feats [B,n,D] float32, poses
+    [B,n,4,4], presence [B,C], vis [B,n,C] bool.
+    """
+
+    def __init__(self, store: FeatureStore, scan_idx, device):
+        idx = np.asarray(scan_idx)
+        self.device = torch.device(device)
+        self.n_scans, self.n_views = len(idx), store.n_views
+        self.cls = torch.from_numpy(np.asarray(store.cls[idx], dtype=np.float16)).to(self.device)
+        self.poses = torch.from_numpy(store.poses[idx]).to(self.device)
+        self.presence = torch.from_numpy(store.presence[idx]).to(self.device)
+        self.vis = torch.from_numpy(store.vis[idx].astype(np.bool_)).to(self.device)
+
+    def gather(self, rows: torch.Tensor, views: torch.Tensor) -> dict:
+        r = rows[:, None]
+        return {"feats": self.cls[r, views].float(), "poses": self.poses[r, views],
+                "presence": self.presence[rows], "vis": self.vis[r, views]}
+
+    def _random_views(self, b: int, n: int, gen=None) -> torch.Tensor:
+        return torch.rand(b, self.n_views, device=self.device, generator=gen).argsort(1)[:, :n]
+
+    def random_batch(self, batch_size: int, n_views: int, gen=None) -> dict:
+        rows = torch.randint(self.n_scans, (batch_size,), device=self.device, generator=gen)
+        return self.gather(rows, self._random_views(batch_size, n_views, gen))
+
+    def epoch(self, batch_size: int, n_views: int, gen=None):
+        """One pass over all scans in random order, fresh random views per scan."""
+        order = torch.randperm(self.n_scans, device=self.device, generator=gen)
+        for i in range(0, self.n_scans, batch_size):
+            rows = order[i:i + batch_size]
+            yield self.gather(rows, self._random_views(len(rows), n_views, gen))
+
+    def fixed(self, n_views: int, reps: int, seed: int, batch_size: int = 512):
+        """Deterministic evaluation subsets: `reps` subsets per scan, same for every model."""
+        rng = np.random.default_rng(seed)
+        views = np.stack([rng.permutation(self.n_views)[:n_views] for _ in range(self.n_scans * reps)])
+        rows = np.repeat(np.arange(self.n_scans), reps)
+        views_t = torch.from_numpy(views).to(self.device)
+        rows_t = torch.from_numpy(rows).to(self.device)
+        for i in range(0, len(rows), batch_size):
+            yield self.gather(rows_t[i:i + batch_size], views_t[i:i + batch_size])
+
+
 def worker_init(worker_id: int):
     seed = torch.initial_seed() % 2**32
     np.random.seed(seed + worker_id)

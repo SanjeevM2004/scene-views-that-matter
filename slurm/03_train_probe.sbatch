@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=mvfp-exp1
 #SBATCH --account=csci_ga_2271-2026fa
-#SBATCH --partition=g2-standard-12
+#SBATCH --partition=c12m85-a100-1
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=12
 #SBATCH --time=03:00:00
