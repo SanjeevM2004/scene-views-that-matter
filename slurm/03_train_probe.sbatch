@@ -22,7 +22,7 @@ OUT=runs/exp1/${NAME:+$NAME/}seed$SEED
 echo "run: SEED=$SEED NAME=${NAME:-base} OUT=$OUT EXTRA='$EXTRA' MODES='$MODES'"
 run python scripts/train_predictor.py --config configs/exp1.yaml --set seed=$SEED out_dir=$OUT $EXTRA
 for MODE in $MODES; do
-  CKPT=""; [ "$MODE" = student ] && CKPT="--ckpt $OUT/best.pt"
+  CKPT=""; case "$MODE" in *student) CKPT="--ckpt $OUT/best.pt";; esac
   [ -f "$REPO/$OUT/probe_$MODE.json" ] || run python scripts/train_probe.py --config configs/exp1.yaml \
       --mode $MODE $CKPT --seed $SEED --out $OUT/probe_$MODE.json --set $EXTRA
 done
