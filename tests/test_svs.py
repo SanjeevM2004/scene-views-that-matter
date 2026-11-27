@@ -47,10 +47,15 @@ def test_make_questions_valid():
             assert q["answer_value"] == 2 and q["options"][q["answer_idx"]] == "2"
         if q["type"] == "object_size_estimation" and "sofa" in q["question"]:
             assert q["answer_value"] == 200
-        if q["type"] == "object_rel_direction_easy":
+        if q["type"].startswith("object_rel_direction"):
             s, f, z = (objs[i] for i in q["objects"])
             ang, _, _ = direction(s, f, z)
-            assert q["options"][q["answer_idx"]] == ("left" if ang > 0 else "right")
+            want = {"easy": "left" if ang > 0 else "right",
+                    "medium": "back" if abs(ang) >= 135 else ("left" if ang > 0 else "right"),
+                    "hard": ("front-" if abs(ang) < 90 else "back-") + ("left" if ang > 0 else "right")}
+            assert q["options"][q["answer_idx"]] == want[q["type"].rsplit("_", 1)[1]], (q, ang)
+    assert any(q["type"] == "object_rel_direction_medium" for q in qs)
+    assert any(q["question"].startswith("How many chair(s)") for q in qs)
 
 
 def test_metrics():

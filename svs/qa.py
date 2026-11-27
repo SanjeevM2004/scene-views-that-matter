@@ -10,8 +10,8 @@ import numpy as np
 
 LETTERS = "ABCDEFGH"
 NUMERIC_TYPES = ("object_counting", "object_size_estimation", "object_abs_distance", "room_size_estimation")
-TYPES = ("object_counting", "object_size_estimation", "object_abs_distance",
-         "object_rel_distance", "object_rel_direction_easy", "object_rel_direction_hard")
+TYPES = ("object_counting", "object_size_estimation", "object_abs_distance", "object_rel_distance",
+         "object_rel_direction_easy", "object_rel_direction_medium", "object_rel_direction_hard")
 
 
 @dataclass
@@ -37,7 +37,7 @@ class Obj:
 
 
 def nice(label: str) -> str:
-    return {"tv_monitor": "TV"}.get(label, label.replace("_", " "))
+    return {"tv_monitor": "tv"}.get(label, label.replace("_", " "))
 
 
 def closest_distance(a: Obj, b: Obj) -> float:
@@ -102,8 +102,7 @@ def make_questions(objs, rng, per_type=3):
         if counts[l] == 1 and rng.random() > 0.3:
             continue
         opts, ans = _numeric_options(rng, counts[l], "count")
-        name = nice(l) + ("s" if not nice(l).endswith("s") else "")
-        add("object_counting", f"How many {name} are in this room?", opts, ans, float(counts[l]),
+        add("object_counting", f"How many {nice(l)}(s) are in this room?", opts, ans, float(counts[l]),
             [i for i, x in enumerate(labels) if x == l])
 
     for i in rng.permutation(unique)[:per_type]:
@@ -120,7 +119,7 @@ def make_questions(objs, rng, per_type=3):
             if d < 0.2:
                 continue
             opts, ans = _numeric_options(rng, d, "m")
-            add("object_abs_distance", f"Measuring from the closest point of each object, what is the direct "
+            add("object_abs_distance", f"Measuring from the closest point of each object, what is the "
                 f"distance between the {nice(objs[a].label)} and the {nice(objs[b].label)} (in meters)?",
                 opts, ans, round(d, 1), [a, b])
 
@@ -137,9 +136,9 @@ def make_questions(objs, rng, per_type=3):
                 None, [x] + others)
 
     if len(unique) >= 3:
-        n_easy = n_hard = 0
-        for _ in range(12 * per_type):
-            if n_easy >= per_type and n_hard >= per_type:
+        n_easy = n_med = n_hard = 0
+        for _ in range(16 * per_type):
+            if min(n_easy, n_med, n_hard) >= per_type:
                 break
             s, f, q = (int(i) for i in rng.choice(unique, 3, replace=False))
             ang, lf, lv = direction(objs[s], objs[f], objs[q])
@@ -147,10 +146,18 @@ def make_questions(objs, rng, per_type=3):
                 continue
             S, F, Q = (nice(objs[i].label) for i in (s, f, q))
             base = f"If I am standing by the {S} and facing the {F}, is the {Q} to my"
+            # wording follows VSI-Bench (checked against its ARKitScenes questions)
             if n_easy < per_type and 15 < abs(ang) < 165:
                 opts = ["left", "right"]
-                add("object_rel_direction_easy", f"{base} left or the right?", opts, 0 if ang > 0 else 1, None, [s, f, q])
+                add("object_rel_direction_easy", f"If I am standing by the {S} and facing the {F}, is the {Q} to the "
+                    f"left or the right of the {F}?", opts, 0 if ang > 0 else 1, None, [s, f, q])
                 n_easy += 1
+            elif n_med < per_type and abs(ang) > 15 and abs(abs(ang) - 135) > 10:
+                opts = ["left", "right", "back"]
+                ans = 2 if abs(ang) >= 135 else (0 if ang > 0 else 1)
+                add("object_rel_direction_medium", f"{base} left, right, or back?\nAn object is to my back if I would "
+                    "have to turn at least 135 degrees in order to face it.", opts, ans, None, [s, f, q])
+                n_med += 1
             elif n_hard < per_type and min(abs(ang) % 90, 90 - abs(ang) % 90) > 15:
                 opts = ["front-left", "front-right", "back-left", "back-right"]
                 ans = (0 if abs(ang) < 90 else 2) + (0 if ang > 0 else 1)
