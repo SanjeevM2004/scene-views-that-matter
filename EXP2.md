@@ -84,3 +84,23 @@ Qwen2.5-VL-7B, VSI-Bench ARKitScenes subset (1,497 questions, 150 scenes), 224x1
 - Almost all of the headroom is counting (K=4 0.087 vs K=32 0.352), room size (0.29 vs 0.45), size estimation (0.37 vs 0.51). abs_distance, rel_direction_easy and rel_direction_hard barely move with K; the teacher is near chance on easy/hard direction even with 32 views, so those types get no teacher labels.
 - FPS spread-out views are *worse* than uniform-in-time at K<=8: coverage-only selection is not the answer.
 - Teacher signal check (330 labelled questions): within-question std of log p(correct) is 1.48 for counting, 1.34 for rel_distance, 0.35-0.45 for size / abs distance / direction medium. Counting and rel_distance carry most of the training signal.
+
+## Student training, seed 0 (2026-11-27): the student only learns "more views is better"
+8,000 teacher-labelled train/val questions (1,600 per type x 5 types; 24 random subsets + the full set each).
+Within-question Spearman between predicted and teacher log p(correct) on 783 val questions:
+set model best 0.162 (step 2500, then overfits: val loss rises from 4.53 to 5.00), pointwise model 0.088.
+
+Diagnosis from the labels alone (computed over all 8,000 questions):
+| type | subset size alone (Spearman) | per-question ridge datamodel, 18 subsets -> 6 held out |
+|---|---|---|
+| counting | 0.19 | 0.36 |
+| abs distance | 0.19 | 0.33 |
+| size | 0.11 | 0.34 |
+| rel distance | 0.04 | 0.31 |
+| rel direction medium | -0.01 | 0.35 |
+
+- Split-half reliability of the per-view weights (fit on even vs odd subsets of the same question): **0.135**.
+  With 24 subsets for 32 views, which view helps a question is mostly noise; the student cannot learn what the labels do not pin down.
+- Per-view weights for different questions in the same room correlate 0.01-0.03, so there is no shared, question-independent "good view" signal either (bounded by the noise above).
+- Next: (a) fewer questions with many more subsets each, or singleton (one view alone) teacher scores, which are deterministic; or
+  (b) distil GT object visibility (the coverage_gt oracle) instead of the VLM teacher, if eval shows that oracle beats uniform at K=4.
