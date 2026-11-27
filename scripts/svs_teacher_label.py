@@ -73,14 +73,24 @@ def main():
     ap.add_argument("--upscale", type=float, default=1.0)
     ap.add_argument("--m", type=int, default=24, help="random subsets per question (+ the full set)")
     ap.add_argument("--n-views", type=int, default=32)
-    ap.add_argument("--batch-size", type=int, default=8)
+    ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--limit", type=int, default=0, help="random subsample of questions (seeded)")
+    ap.add_argument("--types", nargs="*", default=None, help="only these question types")
+    ap.add_argument("--per-type", type=int, default=0, help="at most N questions per type (seeded), after --types")
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--n-shards", type=int, default=1)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
-    qs = load_questions(args.questions, splits=args.splits, limit=args.limit, seed=args.seed)
+    qs = load_questions(args.questions, splits=args.splits, types=args.types, limit=args.limit, seed=args.seed)
+    if args.per_type:
+        rng, by_t = np.random.default_rng(args.seed), {}
+        for q in qs:
+            by_t.setdefault(q["type"], []).append(q)
+        keep = {q["qid"] for v in by_t.values() for q in (v if len(v) <= args.per_type else
+                [v[i] for i in rng.choice(len(v), args.per_type, replace=False)])}
+        qs = [q for q in qs if q["qid"] in keep]
+    print(f"{len(qs)} questions: " + ", ".join(f"{t} {sum(q['type'] == t for q in qs)}" for t in sorted({q['type'] for q in qs})), flush=True)
     qs = qs[args.shard:: args.n_shards]
     from svs.vlm import PackedViews, QwenVL
     vlm = QwenVL(PackedViews(args.pack_dir, args.upscale), name=args.model)
