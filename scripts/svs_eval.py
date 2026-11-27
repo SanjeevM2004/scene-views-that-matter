@@ -16,6 +16,7 @@ printed table give per-type scores, the VSI-style mean over types, and mean view
 import argparse
 import json
 import sys
+import time
 import zlib
 from collections import defaultdict
 from pathlib import Path
@@ -98,7 +99,8 @@ def choose(ctx, method, q, k, delta=None):
 def score(vlm, qs, sels, batch_size):
     """-> per-question result dicts."""
     res = [None] * len(qs)
-    mc = [i for i, q in enumerate(qs) if not is_open(q)]
+    t0 = time.time()
+    mc =[i for i, q in enumerate(qs) if not is_open(q)]
     op = [i for i, q in enumerate(qs) if is_open(q)]
     for group, open_ended in ((mc, False), (op, True)):
         for b in range(0, len(group), batch_size):
@@ -114,6 +116,10 @@ def score(vlm, qs, sels, batch_size):
                     p = int(np.argmax(lp))
                     res[i] = {"pred": p, "score": float(p == qs[i]["answer_idx"]),
                               "logp_correct": float(lp[qs[i]["answer_idx"]])}
+            done = sum(r is not None for r in res)
+            if (b // batch_size) % 25 == 0:
+                el = time.time() - t0
+                print(f"    {done}/{len(qs)} questions  {done / max(el, 1e-6):.1f} q/s", flush=True)
     for i, q in enumerate(qs):
         res[i].update({"qid": q["qid"], "type": q["type"], "views": sels[i], "n_views": len(sels[i])})
     return res
