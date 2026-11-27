@@ -66,3 +66,21 @@ Before the teacher run, time it: the first log lines of `slurm-svs-teacher-*.out
   1152-d image/text features (27×27 patches → 2×2 grid).
 - Not verified: anything on real ARKitScenes/VSI-Bench data, the 7B model's speed and memory, and
   the VSI-Bench field names (`svs_vsi.py` prints the schema and fails loudly if they differ).
+
+## Step 0 result (2026-11-27): headroom exists at K<=4 only
+Qwen2.5-VL-7B, VSI-Bench ARKitScenes subset (1,497 questions, 150 scenes), 224x168 views, mean over the 8 question types
+(MC accuracy; MRA for counting / size / abs-distance / room-size).
+
+| K | uniform in time | FPS (spread out) | random |
+|---|---|---|---|
+| 1 | 0.213 | 0.200 | 0.214 |
+| 2 | 0.254 | 0.233 | 0.240 |
+| 4 | 0.290 | 0.269 | 0.277 |
+| 8 | 0.351 | 0.327 | 0.322 |
+| 16 | 0.347 | 0.358 | 0.349 |
+| 32 | 0.368 | | |
+
+- Gap uniform K=4 vs 32 views: 0.078 (kill criterion was ~0.03), so there is headroom. K=8 already recovers most of it, so the claim to test is **K=4 close to K=8**, not K=4 close to K=32.
+- Almost all of the headroom is counting (K=4 0.087 vs K=32 0.352), room size (0.29 vs 0.45), size estimation (0.37 vs 0.51). abs_distance, rel_direction_easy and rel_direction_hard barely move with K; the teacher is near chance on easy/hard direction even with 32 views, so those types get no teacher labels.
+- FPS spread-out views are *worse* than uniform-in-time at K<=8: coverage-only selection is not the answer.
+- Teacher signal check (330 labelled questions): within-question std of log p(correct) is 1.48 for counting, 1.34 for rel_distance, 0.35-0.45 for size / abs distance / direction medium. Counting and rel_distance carry most of the training signal.
