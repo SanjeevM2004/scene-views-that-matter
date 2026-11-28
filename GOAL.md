@@ -37,17 +37,25 @@ looking at about 6 or fewer on average (a "FrameOracle for 3D scenes").
 | 32 | 0.368 | | |
 Headroom is at K<=4 (counting, room size, object size). Per-question results are in `runs/svs/step0_up1/*.jsonl` on the HPC.
 
-## Success criteria (decide pass/fail against these, on VSI-Bench, 1 seed is enough for the first read)
-1. **Fixed budget:** at K=4, the selector beats uniform-in-time by >= 0.03 mean score on the in-scope types, and beats SigLIP top-K and
-   relevance+diversity (MMR) selection.
-2. **Adaptive budget (the headline):** with the learned "how many" head, average views <= 6 while the score is within 0.01 of uniform K=16.
+## Preliminary result that changes the bar (2026-11-27, first student, noisy labels, 1 seed, all 8 VSI types, 1,497 questions)
+Query-awareness alone already beats uniform: SigLIP top-K (question-image similarity, no training) scores 0.327 / 0.335 / 0.351 at K=2/4/8 vs uniform 0.254 / 0.290 / 0.351,
+and relevance+diversity (MMR) 0.333 / 0.339 / 0.356. **So "beats uniform" is not a result; the baselines to beat are SigLIP top-K and MMR.**
+The first trained selectors (made from noisy random-subset labels) gave: per-view student 0.333 / 0.355 / 0.381 at K=2/4/8, set student 0.309 / 0.351 / 0.368,
+vs 0.368 for all 32 views, i.e. 8 selected views matched or exceeded all 32. The adaptive-K head collapsed to about 1 view (0.29), so "how many" is still unsolved.
+These differences (0.02-0.03) are near the noise of one seed on about 1.5k questions: confirm with several seeds / bootstrap confidence intervals before claiming anything.
+
+## Success criteria (decide pass/fail against these, on VSI-Bench; use >= 3 seeds or bootstrap CIs)
+1. **Fixed budget:** at K=4 and K=8 the selector beats the best of {SigLIP top-K, MMR} by >= 0.02 mean score on the in-scope types, outside the confidence interval.
+2. **Adaptive budget (the headline):** with the learned "how many" head, average views <= 6 while the score stays within 0.01 of uniform K=16 (0.347)
+   or of the best fixed-K selector at K=8; the head must not collapse to a constant.
 3. Report per question type, and a score-vs-average-views curve with all baselines.
 - If the selector cannot beat uniform at K=4 on the validation split after the label fixes below, stop and report that as a negative result
   with the diagnosis; do not keep tuning.
 
 ## Hard-won constraints on the teacher labels
 - **Do not** label each question with ~24 random view subsets. We tried it: the per-view effect estimated from two halves of the same
-  question's subsets agreed only 0.135 (Spearman 0.16 for the student on held-out questions), so the labels are noise.
+  question's subsets agreed only 0.135 (Spearman 0.16 for the student on held-out questions), so the labels are very noisy. The student still
+  helped on the end task (see above), probably because question-view matching was learned from the question types, but cleaner labels should do better.
 - Copy what worked in accepted papers: Frame-Voyager compares **whole view sets from a small candidate pool** (pairwise ranking loss,
   filters out questions whose sets barely differ in loss); FrameOracle uses **leave-one-out loss change** per view and trains the "how many" head from the
   loss-vs-k curve with a penalty on k (`k* = argmin zscore(loss(k)) + lambda*k`).
