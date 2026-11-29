@@ -66,3 +66,34 @@ Conventions:
 - The gate passes by a wide margin. At K=4, about 70–85% of a held-out view is geometry the context views did not see, and this falls steadily with K.
 - Even with all 24 other views, 33–46% stays unseen. The 32 farthest-point-sampled views point in very different directions (ceilings, floors, close-ups), so each view is fairly unique. The K=24 "ceiling" therefore still has hidden regions, so step 2 should compare unseen cells at matched K and treat K=24 as a reference, not as full information.
 - The strict tolerance (2 cm + 2%) labels some actually-seen points as unseen, because depth noise between distant views exceeds 2 cm. Consider 5 cm + 3% for the step 2 labels; it changes K=4 by only about 3 points.
+
+## Results: step 2, gap check (2026-11-29, HPC CPU, pilot: 200 Training scans for probe training, 100 Validation scans for scoring)
+Setup:
+- Labels use 5 cm + 3%.
+- Features are DINOv2-B patches pooled to 48 cells per view (CPU extraction, about 5 s per scan).
+- The probe is `mvfp/probe3d.py`: d=256, 2 cross-attention layers, 4000 steps, batch 32, mixed K. It takes about 13 min on CPU.
+- 9/9 tests pass on HPC.
+
+Novel-view depth on the 8 fixed Validation targets, 5 context draws per K. Metric is AbsRel (lower is better) / δ<1.25:
+
+| K | prior (per-cell mean) | rays only | **raw DINOv2 + rays** | unseen share |
+|---|---|---|---|---|
+| all cells, K=2 | 0.453 / 0.37 | 0.428 / 0.42 | 0.362 / 0.49 | |
+| all cells, K=4 | 0.453 / 0.37 | 0.400 / 0.45 | **0.335 / 0.51** | |
+| all cells, K=8 | 0.453 / 0.37 | 0.390 / 0.46 | 0.332 / 0.53 | |
+| all cells, K=24 | 0.453 / 0.37 | 0.385 / 0.47 | **0.332 / 0.53** | |
+| seen cells, K=4 / 24 | 0.415 / 0.421 | 0.371 / 0.355 | 0.277 / 0.300 | |
+| unseen cells, K=4 / 24 | 0.462 / 0.511 | 0.406 / 0.438 | 0.348 / 0.390 | 0.82 / 0.36 |
+
+**Reading.**
+1. Image content helps. Raw DINOv2 + rays beats rays only, which beats the prior (0.335 vs 0.400 vs 0.453 at K=4).
+2. **The raw probe stops improving at K=4.** All-cell AbsRel is 0.335 at K=4 and 0.332 at K=24, measured on the same cells. Adding 20 views doesn't help it.
+3. **It doesn't use geometry from other views either.** On *seen* cells, whose depth is directly observed by some context view, AbsRel is 0.28–0.30 and gets slightly *worse* with K. A geometric method that reprojected the context depth would be near zero there.
+4. The unseen-cell numbers can't be compared across K, because the unseen set changes. At K=24 only the hardest 36% are left, which is why unseen AbsRel *rises* with K for every row, prior included. Use all-cell or fixed-cell comparisons.
+
+**Verdict on claim 2: inconclusive, not failed.** With this probe and 200 training scans, "raw at K=24" is not a real ceiling, because the probe can't combine views. This is the same plateau as in our teammate's mean-over-views curve. So the gap that matters is between the raw probe (about 0.33) and what the views actually contain (near 0 on seen cells), not between raw K=4 and raw K=24.
+
+Before step 3, separate "the probe is too weak or has too little data" from "raw DINOv2 tokens can't support multi-view reasoning":
+- (a) Train the same probe on all 4,486 Training scans on a GPU. This needs a depth fetch for all scans (about 45 min on CPU) and GPU feature extraction.
+- (b) Add a fixed-cell report: cells unseen at K=4, scored at every K.
+- (c) Add a depth-reprojection oracle row (ground-truth context depth warped into the target) as the true upper reference.
