@@ -139,6 +139,22 @@ def cell_depth(view: dict, rot_k: int) -> np.ndarray:
         return np.nanmedian(blocks, axis=-1)
 
 
+def cell_rays(K, T_raw: np.ndarray, H: int, W: int, rot_k: int) -> np.ndarray:
+    """World rays through the centre of every CELL x CELL block, upright row-major order.
+
+    K = (fx, fy, cx, cy) for the raw H x W image, T_raw = raw camera-to-world pose.
+    Returns [rows*cols, 6]: origin (camera centre) and unit direction, in world coordinates.
+    The order matches to_cells / cell_depth / the pooled DINOv2 patch grid.
+    """
+    fx, fy, cx, cy = K
+    v = np.arange(H // CELL) * CELL + CELL / 2 - 0.5
+    u = np.arange(W // CELL) * CELL + CELL / 2 - 0.5
+    vv, uu = np.meshgrid(v, u, indexing="ij")
+    d = np.stack([(uu - cx) / fx, (vv - cy) / fy, np.ones_like(uu)], -1)
+    d = np.rot90(d / np.linalg.norm(d, axis=-1, keepdims=True), rot_k).reshape(-1, 3) @ T_raw[:3, :3].T
+    return np.concatenate([np.broadcast_to(T_raw[:3, 3], d.shape), d], -1)
+
+
 # ------------------------------------------------------------------ checks
 def reprojection_error(src: dict, dst: dict, stride: int = 2, zmax: float = 5.0) -> np.ndarray:
     """|z_projected - measured depth| (m) for valid src points landing on valid dst pixels."""

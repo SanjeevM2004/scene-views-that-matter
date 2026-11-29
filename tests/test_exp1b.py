@@ -40,9 +40,9 @@ def render_depth(T):
     return t.reshape(H, W)
 
 
-def make_scene(root: Path, vid="40000001", n=32, seed=0):
+def make_scene(root: Path, vid="40000001", n=32, seed=0, fold="Training"):
     rng = np.random.default_rng(seed)
-    fdir = root / "Training" / vid / f"{vid}_frames"
+    fdir = root / fold / vid / f"{vid}_frames"
     for sub in ("lowres_wide", "lowres_depth", "confidence", "lowres_wide_intrinsics"):
         (fdir / sub).mkdir(parents=True, exist_ok=True)
     raw, frames = [], []
@@ -61,7 +61,7 @@ def make_scene(root: Path, vid="40000001", n=32, seed=0):
         Image.fromarray(np.full((H, W), 2, np.uint8)).save(fdir / "confidence" / name)
         Image.fromarray(rng.integers(0, 255, (H, W, 3), dtype=np.uint8)).save(fdir / "lowres_wide" / name)
         (fdir / "lowres_wide_intrinsics" / name.replace(".png", ".pincam")).write_text("256 192 211 211 128 96")
-        frames.append(f"Training/{vid}/{vid}_frames/lowres_wide/{name}")
+        frames.append(f"{fold}/{vid}/{vid}_frames/lowres_wide/{name}")
     rec = {"video_id": vid, "frames": frames, "rot_k": int(k),
            "poses": [rotate_camera(T, k).tolist() for T in raw]}
     return rec, raw
@@ -147,3 +147,68 @@ def test_fetch_extracts_only_needed_members(tmp_path):
     pilot = fetch.select_pilot([rec, {**rec, "video_id": "x", "frames": [f.replace("Training", "Validation") for f in rec["frames"]]}], 1, 1)
     assert [fetch.scan_fold_dir(r) for r in pilot] == ["Training", "Validation"]
     assert json.dumps(pilot)                                  # records stay JSON-serialisable
+
+
+# ------------------------------------------------------------------ step 2
+def ray_hit_zdepth(o, d, R):
+    """z-depth (camera frame R) of the first surface along world ray (o, d) in the synthetic room."""
+    d = np.where(np.abs(d) < 1e-12, 1e-12, d)
+    t_room = np.maximum((ROOM[0] - o) / d, (ROOM[1] - o) / d).min()
+    b1, b2 = (BLOCK[0] - o) / d, (BLOCK[1] - o) / d
+    t_in, t_out = np.minimum(b1, b2).max(), np.maximum(b1, b2).min()
+    t = min(t_in, t_room) if (t_out >= t_in and t_in > 0) else t_room
+    return t * (d @ R[:, 2])
+
+
+def test_cell_rays_match_cell_depth_order(tmp_path):
+    import exp1b_extract_patches as ext
+    rec, raw = make_scene(tmp_path)
+    rays = ext.scan_rays(rec, tmp_path)                                 # [V,48,6]
+    assert rays.shape == (32, 48, 6)
+    v = load_scan(rec, tmp_path, dmax=10.0)[3]
+    cd = cell_depth(v, rec["rot_k"]).reshape(-1)
+    z = np.array([ray_hit_zdepth(r[:3], r[3:], raw[3][:3, :3]) for r in rays[3]])
+    assert np.allclose(rays[3, :, :3], raw[3][:3, 3])
+    rel = np.abs(z - cd) / cd
+    assert np.median(rel) < 0.02, np.sort(rel)[-5:]                     # same cell order as the depth labels
+
+
+def test_probe_shapes_and_reference_frame():
+    import torch
+    from mvfp.probe3d import RAY_DIM, RayDepthProbe, ray_embed, to_reference
+    rays = torch.randn(2, 3, 48, 6)
+    assert ray_embed(rays).shape == (2, 3, 48, RAY_DIM)
+    T = torch.eye(4).repeat(2, 1, 1)
+    assert torch.allclose(to_reference(rays, T), rays)
+    T[:, :3, 3] = torch.tensor([1.0, 2.0, 3.0])
+    assert torch.allclose(to_reference(rays, T)[..., :3], rays[..., :3] - torch.tensor([1.0, 2.0, 3.0]))
+    for use in (True, False):
+        m = RayDepthProbe(feat_dim=16, d=32, heads=4, use_feats=use)
+        out = m(rays, torch.randn(2, 4, 48, 6), torch.randn(2, 3, 48, 16) if use else None, T)
+        assert out.shape == (2, 4, 48)
+
+
+def test_probe_script_end_to_end(tmp_path, monkeypatch):
+    import exp1b_coverage as cov
+    import exp1b_extract_patches as ext
+    import exp1b_probe as probe
+    recs = [make_scene(tmp_path, vid="40000001")[0], make_scene(tmp_path, vid="40000002", seed=1, fold="Validation")[0]]
+    man = tmp_path / "pilot.jsonl"
+    man.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    monkeypatch.setattr(sys, "argv", ["x", "--manifest", str(man), "--root", str(tmp_path), "--out",
+                                      str(tmp_path / "cov.npz"), "--workers", "2", "--reps", "2", "--dmax", "10"])
+    cov.main()
+    fdir = tmp_path / "features"
+    fdir.mkdir()
+    np.save(fdir / "patches.npy", np.random.default_rng(0).normal(size=(2, 32, 48, 16)).astype(np.float16))
+    np.save(fdir / "rays.npy", np.stack([ext.scan_rays(r, tmp_path) for r in recs]))
+    (fdir / "meta.json").write_text(json.dumps({"video_ids": [r["video_id"] for r in recs], "grids": [[8, 6], [8, 6]]}))
+    for mode in ("prior", "rays", "raw"):
+        out = tmp_path / f"probe_{mode}.json"
+        monkeypatch.setattr(sys, "argv", ["x", "--features", str(fdir), "--coverage", str(tmp_path / "cov.npz"),
+                                          "--manifest", str(man), "--out", str(out), "--mode", mode,
+                                          "--steps", "3", "--batch", "2", "--d", "32"])
+        probe.main()
+        res = json.loads(out.read_text())["results"]
+        assert set(res) == {"2", "4", "8", "16", "24"}
+        assert res["4"]["all"]["n"] > 0 and 0 <= res["4"]["unseen"]["d1"] <= 1
