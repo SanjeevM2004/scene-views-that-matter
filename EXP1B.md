@@ -38,5 +38,31 @@ Conventions:
 | Overlays `data/exp1b/check/overlay_*.png` | depth edges match image edges; grid lines up | same |
 | Unseen cells at K=4 | ≥ ~20%, falling with K | the 32-view pool overlaps too much: change the pool (e.g. sample from the full video) |
 
-## Results
-(to fill in after the HPC run)
+## Results: step 1 (2026-11-29, HPC CPU node, pilot of 200 Training + 100 Validation scans)
+- **Fetch:** 300/300 scans OK in 167 s. **The 3DOD zips contain no confidence maps**, so `--min-conf` has no effect. Validity is depth > 0 and ≤ 5 m, which keeps 99% of pixels.
+- **Tests:** 6/6 pass on HPC.
+- **Depth/pose check (30 scans): PASS.**
+  - Median reprojection error into the nearest manifest view is **1.9 cm**; the rotation-bug control gives 31.5 cm.
+  - Per scan, the median is 1.5–3.6 cm, and 56–75% of points fall within 5 cm. The tail is occlusion plus ARKit depth noise. Nearest-view baselines are 0.16–0.6 m.
+  - The overlays are upright, depth edges match image edges, and the 8×6 portrait grid lines up.
+- **Coverage** (% of valid target pixels/cells, mean ± sd over scans; tolerance 2 cm + 2%):
+
+| fold | K | unseen px | out-of-view px | unseen cells |
+|---|---|---|---|---|
+| Training | 2 | 91.9 ± 6.9 | 84.5 ± 10.6 | 92.2 ± 7.1 |
+| Training | 4 | **84.5 ± 9.6** | 72.4 ± 13.3 | 84.8 ± 9.9 |
+| Training | 8 | 73.5 ± 13.8 | 54.2 ± 17.4 | 73.7 ± 14.4 |
+| Training | 16 | 57.4 ± 17.9 | 33.2 ± 18.0 | 56.9 ± 19.0 |
+| Training | 24 | 46.2 ± 20.0 | 21.7 ± 17.0 | 44.9 ± 21.5 |
+| Validation | 2 / 4 / 8 / 16 | 91.4 / 84.5 / 72.4 / 54.9 | 83.8 / 72.2 / 53.4 / 30.9 | 91.5 / 84.7 / 72.4 / — |
+
+- **Tolerance sensitivity** (first 100 scans, Training, unseen px at K = 2 / 4 / 8 / 16 / 24):
+  - 2 cm + 2%: 91.9 / 84.5 / 73.5 / 57.4 / 46.2 (all 200 scans)
+  - 5 cm + 3%: 90.2 / 81.0 / 67.8 / 49.3 / 37.3
+  - 10 cm + 5%: 89.0 / 79.0 / 64.6 / 45.1 / 33.0
+  - The out-of-view fraction ignores occlusion and doesn't depend on the tolerance, so it's a lower bound: 71% at K=4.
+
+**Reading.**
+- The gate passes by a wide margin. At K=4, about 70–85% of a held-out view is geometry the context views did not see, and this falls steadily with K.
+- Even with all 24 other views, 33–46% stays unseen. The 32 farthest-point-sampled views point in very different directions (ceilings, floors, close-ups), so each view is fairly unique. The K=24 "ceiling" therefore still has hidden regions, so step 2 should compare unseen cells at matched K and treat K=24 as a reference, not as full information.
+- The strict tolerance (2 cm + 2%) labels some actually-seen points as unseen, because depth noise between distant views exceeds 2 cm. Consider 5 cm + 3% for the step 2 labels; it changes K=4 by only about 3 points.
