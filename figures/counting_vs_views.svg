@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1180 520" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="1180" height="520" fill="#fcfcfb"/>
+<text x="40" y="34" font-size="18" font-weight="600" fill="#0b0b0b">Counting objects from K views: the view-prediction encoder matches raw DINOv2 with about twice the views</text>
+<text x="40" y="56" font-size="12" fill="#52514e">Per-class instance counts, 17 classes, ARKitScenes Validation fold (549 scans). Same attentive probe and test view subsets for every row. Mean ± 1 s.d. over 3 seeds.</text>
+<line x1="40" x2="66" y1="84" y2="84" stroke="#2a78d6" stroke-width="2.5" stroke-dasharray=""/>
+<circle cx="53" cy="84" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="72" y="88" font-size="12" fill="#0b0b0b">Exp1 encoder z (frozen, no count labels)</text>
+<line x1="372.0" x2="398.0" y1="84" y2="84" stroke="#eb6834" stroke-width="2" stroke-dasharray=""/>
+<circle cx="385.0" cy="84" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="404.0" y="88" font-size="12" fill="#0b0b0b">Raw DINOv2 CLS</text>
+<line x1="522.0" x2="548.0" y1="84" y2="84" stroke="#1baf7a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="535.0" cy="84" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"/>
+<text x="554.0" y="88" font-size="12" fill="#0b0b0b">Raw DINOv2 + learned pose code</text>
+<line x1="784.0" x2="810.0" y1="84" y2="84" stroke="#eda100" stroke-width="2" stroke-dasharray="2 3"/>
+<circle cx="797.0" cy="84" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"/>
+<text x="816.0" y="88" font-size="12" fill="#0b0b0b">Same encoder trained on counts (reference)</text>
+<text x="80" y="116" font-size="14" font-weight="600" fill="#0b0b0b">Count error on present classes (MAE)</text>
+<text x="480" y="116" font-size="12" text-anchor="end" fill="#52514e">lower is better</text>
+<line x1="80" x2="480" y1="430.0" y2="430.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="72" y="434.0" font-size="11" text-anchor="end" fill="#52514e">0.72</text>
+<line x1="80" x2="480" y1="370.0" y2="370.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="72" y="374.0" font-size="11" text-anchor="end" fill="#52514e">0.76</text>
+<line x1="80" x2="480" y1="310.0" y2="310.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="72" y="314.0" font-size="11" text-anchor="end" fill="#52514e">0.80</text>
+<line x1="80" x2="480" y1="250.0" y2="250.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="72" y="254.0" font-size="11" text-anchor="end" fill="#52514e">0.84</text>
+<line x1="80" x2="480" y1="190.0" y2="190.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="72" y="194.0" font-size="11" text-anchor="end" fill="#52514e">0.88</text>
+<line x1="80" x2="480" y1="130.0" y2="130.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="72" y="134.0" font-size="11" text-anchor="end" fill="#52514e">0.92</text>
+<text x="80.0" y="448" font-size="11" text-anchor="middle" fill="#52514e">2</text>
+<text x="213.3" y="448" font-size="11" text-anchor="middle" fill="#52514e">4</text>
+<text x="346.7" y="448" font-size="11" text-anchor="middle" fill="#52514e">8</text>
+<text x="480.0" y="448" font-size="11" text-anchor="middle" fill="#52514e">16</text>
+<text x="280.0" y="468" font-size="12" text-anchor="middle" fill="#52514e">context views K (log scale)</text>
+<path d="M80.0,214.6 L213.3,282.5 L346.7,342.0 L480.0,370.0" fill="none" stroke="#2a78d6" stroke-width="2.5" stroke-dasharray="" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="80.0" x2="80.0" y1="226.6" y2="202.6" stroke="#2a78d6" stroke-width="1.2"/>
+<circle cx="80.0" cy="214.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Exp1 encoder z (frozen, no count labels), K=2: 0.864 ± 0.008</title></circle>
+<line x1="213.3" x2="213.3" y1="297.4" y2="267.7" stroke="#2a78d6" stroke-width="1.2"/>
+<circle cx="213.3" cy="282.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Exp1 encoder z (frozen, no count labels), K=4: 0.818 ± 0.010</title></circle>
+<line x1="346.7" x2="346.7" y1="343.8" y2="340.2" stroke="#2a78d6" stroke-width="1.2"/>
+<circle cx="346.7" cy="342.0" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Exp1 encoder z (frozen, no count labels), K=8: 0.779 ± 0.001</title></circle>
+<line x1="480.0" x2="480.0" y1="384.4" y2="355.6" stroke="#2a78d6" stroke-width="1.2"/>
+<circle cx="480.0" cy="370.0" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Exp1 encoder z (frozen, no count labels), K=16: 0.760 ± 0.010</title></circle>
+<text x="490.0" y="374.0" font-size="11" fill="#0b0b0b">Exp1 encoder z</text>
+<path d="M80.0,151.6 L213.3,214.4 L346.7,287.5 L480.0,325.5" fill="none" stroke="#eb6834" stroke-width="2" stroke-dasharray="" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="80.0" x2="80.0" y1="164.4" y2="138.9" stroke="#eb6834" stroke-width="1.2"/>
+<circle cx="80.0" cy="151.6" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 CLS, K=2: 0.906 ± 0.009</title></circle>
+<line x1="213.3" x2="213.3" y1="221.4" y2="207.5" stroke="#eb6834" stroke-width="1.2"/>
+<circle cx="213.3" cy="214.4" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 CLS, K=4: 0.864 ± 0.005</title></circle>
+<line x1="346.7" x2="346.7" y1="299.8" y2="275.2" stroke="#eb6834" stroke-width="1.2"/>
+<circle cx="346.7" cy="287.5" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 CLS, K=8: 0.815 ± 0.008</title></circle>
+<line x1="480.0" x2="480.0" y1="341.4" y2="309.5" stroke="#eb6834" stroke-width="1.2"/>
+<circle cx="480.0" cy="325.5" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 CLS, K=16: 0.790 ± 0.011</title></circle>
+<text x="490.0" y="326.5" font-size="11" fill="#0b0b0b">Raw DINOv2 CLS</text>
+<path d="M80.0,163.9 L213.3,235.7 L346.7,305.0 L480.0,343.8" fill="none" stroke="#1baf7a" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="80.0" x2="80.0" y1="171.3" y2="156.6" stroke="#1baf7a" stroke-width="1.2"/>
+<circle cx="80.0" cy="163.9" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 + learned pose code, K=2: 0.897 ± 0.005</title></circle>
+<line x1="213.3" x2="213.3" y1="250.2" y2="221.3" stroke="#1baf7a" stroke-width="1.2"/>
+<circle cx="213.3" cy="235.7" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 + learned pose code, K=4: 0.850 ± 0.010</title></circle>
+<line x1="346.7" x2="346.7" y1="330.6" y2="279.5" stroke="#1baf7a" stroke-width="1.2"/>
+<circle cx="346.7" cy="305.0" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 + learned pose code, K=8: 0.803 ± 0.017</title></circle>
+<line x1="480.0" x2="480.0" y1="366.6" y2="321.0" stroke="#1baf7a" stroke-width="1.2"/>
+<circle cx="480.0" cy="343.8" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 + learned pose code, K=16: 0.777 ± 0.015</title></circle>
+<text x="490.0" y="350.8" font-size="11" fill="#0b0b0b">Raw DINOv2 + learned pose code</text>
+<path d="M80.0,246.1 L213.3,316.6 L346.7,365.1 L480.0,397.0" fill="none" stroke="#eda100" stroke-width="2" stroke-dasharray="2 3" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="80.0" x2="80.0" y1="252.1" y2="240.1" stroke="#eda100" stroke-width="1.2"/>
+<circle cx="80.0" cy="246.1" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"><title>Same encoder trained on counts (reference), K=2: 0.843 ± 0.004</title></circle>
+<line x1="213.3" x2="213.3" y1="332.5" y2="300.7" stroke="#eda100" stroke-width="1.2"/>
+<circle cx="213.3" cy="316.6" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"><title>Same encoder trained on counts (reference), K=4: 0.796 ± 0.011</title></circle>
+<line x1="346.7" x2="346.7" y1="374.8" y2="355.3" stroke="#eda100" stroke-width="1.2"/>
+<circle cx="346.7" cy="365.1" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"><title>Same encoder trained on counts (reference), K=8: 0.763 ± 0.006</title></circle>
+<line x1="480.0" x2="480.0" y1="402.7" y2="391.3" stroke="#eda100" stroke-width="1.2"/>
+<circle cx="480.0" cy="397.0" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"><title>Same encoder trained on counts (reference), K=16: 0.742 ± 0.004</title></circle>
+<text x="490.0" y="401.0" font-size="11" fill="#0b0b0b">Same encoder trained on counts</text>
+<line x1="213.3" x2="346.7" y1="282.5" y2="282.5" stroke="#52514e" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="280.0" y1="282.5" x2="206.0" y2="366.0" stroke="#52514e" stroke-width="1"/>
+<text x="86.0" y="382.0" font-size="11" fill="#0b0b0b">Encoder with 4 views (0.818)</text>
+<text x="86.0" y="397.0" font-size="11" fill="#0b0b0b">≈ raw with 8 views (0.815)</text>
+<text x="720" y="116" font-size="14" font-weight="600" fill="#0b0b0b">Exact count correct on present classes</text>
+<text x="1120" y="116" font-size="12" text-anchor="end" fill="#52514e">higher is better</text>
+<line x1="720" x2="1120" y1="430.0" y2="430.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="712" y="434.0" font-size="11" text-anchor="end" fill="#52514e">0.38</text>
+<line x1="720" x2="1120" y1="380.0" y2="380.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="712" y="384.0" font-size="11" text-anchor="end" fill="#52514e">0.40</text>
+<line x1="720" x2="1120" y1="330.0" y2="330.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="712" y="334.0" font-size="11" text-anchor="end" fill="#52514e">0.42</text>
+<line x1="720" x2="1120" y1="280.0" y2="280.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="712" y="284.0" font-size="11" text-anchor="end" fill="#52514e">0.44</text>
+<line x1="720" x2="1120" y1="230.0" y2="230.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="712" y="234.0" font-size="11" text-anchor="end" fill="#52514e">0.46</text>
+<line x1="720" x2="1120" y1="180.0" y2="180.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="712" y="184.0" font-size="11" text-anchor="end" fill="#52514e">0.48</text>
+<line x1="720" x2="1120" y1="130.0" y2="130.0" stroke="#e6e5e0" stroke-width="1"/>
+<text x="712" y="134.0" font-size="11" text-anchor="end" fill="#52514e">0.50</text>
+<text x="720.0" y="448" font-size="11" text-anchor="middle" fill="#52514e">2</text>
+<text x="853.3" y="448" font-size="11" text-anchor="middle" fill="#52514e">4</text>
+<text x="986.7" y="448" font-size="11" text-anchor="middle" fill="#52514e">8</text>
+<text x="1120.0" y="448" font-size="11" text-anchor="middle" fill="#52514e">16</text>
+<text x="920.0" y="468" font-size="12" text-anchor="middle" fill="#52514e">context views K (log scale)</text>
+<path d="M720.0,269.0 L853.3,239.5 L986.7,219.3 L1120.0,199.2" fill="none" stroke="#2a78d6" stroke-width="2.5" stroke-dasharray="" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="720.0" x2="720.0" y1="286.7" y2="251.2" stroke="#2a78d6" stroke-width="1.2"/>
+<circle cx="720.0" cy="269.0" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Exp1 encoder z (frozen, no count labels), K=2: 0.444 ± 0.007</title></circle>
+<line x1="853.3" x2="853.3" y1="262.0" y2="217.0" stroke="#2a78d6" stroke-width="1.2"/>
+<circle cx="853.3" cy="239.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Exp1 encoder z (frozen, no count labels), K=4: 0.456 ± 0.009</title></circle>
+<line x1="986.7" x2="986.7" y1="226.3" y2="212.2" stroke="#2a78d6" stroke-width="1.2"/>
+<circle cx="986.7" cy="219.3" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Exp1 encoder z (frozen, no count labels), K=8: 0.464 ± 0.003</title></circle>
+<line x1="1120.0" x2="1120.0" y1="203.5" y2="195.0" stroke="#2a78d6" stroke-width="1.2"/>
+<circle cx="1120.0" cy="199.2" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Exp1 encoder z (frozen, no count labels), K=16: 0.472 ± 0.002</title></circle>
+<path d="M720.0,368.0 L853.3,326.8 L986.7,266.0 L1120.0,205.0" fill="none" stroke="#eb6834" stroke-width="2" stroke-dasharray="" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="720.0" x2="720.0" y1="396.5" y2="339.5" stroke="#eb6834" stroke-width="1.2"/>
+<circle cx="720.0" cy="368.0" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 CLS, K=2: 0.405 ± 0.011</title></circle>
+<line x1="853.3" x2="853.3" y1="335.2" y2="318.2" stroke="#eb6834" stroke-width="1.2"/>
+<circle cx="853.3" cy="326.8" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 CLS, K=4: 0.421 ± 0.003</title></circle>
+<line x1="986.7" x2="986.7" y1="280.2" y2="251.8" stroke="#eb6834" stroke-width="1.2"/>
+<circle cx="986.7" cy="266.0" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 CLS, K=8: 0.446 ± 0.006</title></circle>
+<line x1="1120.0" x2="1120.0" y1="220.0" y2="190.0" stroke="#eb6834" stroke-width="1.2"/>
+<circle cx="1120.0" cy="205.0" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 CLS, K=16: 0.470 ± 0.006</title></circle>
+<path d="M720.0,352.2 L853.3,304.2 L986.7,241.5 L1120.0,227.8" fill="none" stroke="#1baf7a" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="720.0" x2="720.0" y1="362.5" y2="342.0" stroke="#1baf7a" stroke-width="1.2"/>
+<circle cx="720.0" cy="352.2" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 + learned pose code, K=2: 0.411 ± 0.004</title></circle>
+<line x1="853.3" x2="853.3" y1="332.5" y2="276.0" stroke="#1baf7a" stroke-width="1.2"/>
+<circle cx="853.3" cy="304.2" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 + learned pose code, K=4: 0.430 ± 0.011</title></circle>
+<line x1="986.7" x2="986.7" y1="260.5" y2="222.5" stroke="#1baf7a" stroke-width="1.2"/>
+<circle cx="986.7" cy="241.5" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 + learned pose code, K=8: 0.455 ± 0.008</title></circle>
+<line x1="1120.0" x2="1120.0" y1="246.5" y2="209.0" stroke="#1baf7a" stroke-width="1.2"/>
+<circle cx="1120.0" cy="227.8" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Raw DINOv2 + learned pose code, K=16: 0.461 ± 0.007</title></circle>
+<path d="M720.0,230.0 L853.3,193.0 L986.7,163.8 L1120.0,163.8" fill="none" stroke="#eda100" stroke-width="2" stroke-dasharray="2 3" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="720.0" x2="720.0" y1="237.2" y2="222.7" stroke="#eda100" stroke-width="1.2"/>
+<circle cx="720.0" cy="230.0" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"><title>Same encoder trained on counts (reference), K=2: 0.460 ± 0.003</title></circle>
+<line x1="853.3" x2="853.3" y1="201.8" y2="184.2" stroke="#eda100" stroke-width="1.2"/>
+<circle cx="853.3" cy="193.0" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"><title>Same encoder trained on counts (reference), K=4: 0.475 ± 0.004</title></circle>
+<line x1="986.7" x2="986.7" y1="176.5" y2="151.0" stroke="#eda100" stroke-width="1.2"/>
+<circle cx="986.7" cy="163.8" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"><title>Same encoder trained on counts (reference), K=8: 0.486 ± 0.005</title></circle>
+<line x1="1120.0" x2="1120.0" y1="172.3" y2="155.2" stroke="#eda100" stroke-width="1.2"/>
+<circle cx="1120.0" cy="163.8" r="4" fill="#eda100" stroke="#fcfcfb" stroke-width="2"><title>Same encoder trained on counts (reference), K=16: 0.486 ± 0.003</title></circle>
+<text x="40" y="490" font-size="11" fill="#52514e">Y-axes are zoomed. No-view baseline (always predict the training mean): MAE 1.18, exact 0.19, off-scale.</text>
+<text x="40" y="506" font-size="11" fill="#52514e">The encoder was trained with K ≤ 8, so K=16 is out of distribution. Error bars: ±1 s.d. over seeds.</text>
+</svg>
