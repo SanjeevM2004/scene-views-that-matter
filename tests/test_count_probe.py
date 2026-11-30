@@ -37,7 +37,7 @@ def test_count_probe_end_to_end(tmp_path, monkeypatch):
     cfg["probe"].update(ks=[2, 4], epochs=2, eval_reps=1, batch_size=16)
     cfg_path = tmp_path / "cfg.yaml"
     cfg_path.write_text(yaml.safe_dump(cfg))
-    for mode in ("mean", "raw", "raw2x2", "untrained", "raw+untrained"):
+    for mode in ("mean", "raw", "raw2x2", "untrained", "raw+untrained", "raw+pose", "supervised"):
         out = tmp_path / f"count_{mode}.json"
         monkeypatch.setattr(sys, "argv", ["x", "--config", str(cfg_path), "--mode", mode, "--seed", "0", "--out", str(out)])
         tcp.main()
@@ -48,3 +48,15 @@ def test_count_probe_end_to_end(tmp_path, monkeypatch):
     n_present = {json.loads((tmp_path / f"count_{m}.json").read_text())["rows"][0]["n_present"]
                  for m in ("mean", "raw", "raw2x2")}
     assert len(n_present) == 1
+
+
+def test_controls_train_only_their_own_parameters():
+    import torch
+    import train_count_probe as tcp
+    cfg = {"model": dict(feat_dim=32, d=32, n_latents=8, enc_layers=1, pred_layers=1, heads=4, mlp_ratio=2, dropout=0.0)}
+    b = {"feats": torch.randn(2, 3, 32), "poses": torch.eye(4).repeat(2, 3, 1, 1)}
+    assert sum(p.numel() for p in tcp.Tokenizer("raw", None, cfg).parameters()) == 0
+    pose_tok = tcp.Tokenizer("raw+pose", None, cfg)
+    assert pose_tok(b).shape == (2, 3, 32) and sum(p.numel() for p in pose_tok.parameters()) > 0
+    sup = tcp.Tokenizer("supervised", None, cfg)
+    assert sup(b).shape == (2, 8, 32) and all(p.requires_grad for p in sup.parameters())

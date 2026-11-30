@@ -6,6 +6,12 @@ probe predicts how many instances of each of the 17 classes the scan contains (c
   --mode raw         K raw DINOv2 CLS tokens                           [B,K,768]
   --mode raw2x2      K x 4 raw DINOv2 2x2-pooled patch tokens            [B,4K,768]
   --mode untrained / student / raw+untrained / raw+student   as in train_probe.py (CLS inputs)
+Controls for the camera-pose confound (the encoder rows see poses, the raw rows do not):
+  --mode raw+pose    raw CLS + a learned pose code (same PoseEncoder and context-normalised poses as
+                     the exp1 encoder), trained jointly with the probe on counts. Tests "poses alone".
+  --mode supervised  the exp1 encoder architecture (random init), trained end-to-end on counts with
+                     the probe, per K (encoder lr = train.lr, probe lr = probe.lr). A reference for
+                     "same architecture + poses + direct count labels", not a competitor.
 
 Probe output = log of the expected count per class; loss = Poisson NLL. Model selection on
 the val split by MAE on present classes. Test metrics (ARKitScenes Validation fold, eval_reps
@@ -32,11 +38,13 @@ from torch.nn import functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mvfp.data import DeviceViews, FeatureStore  # noqa: E402
-from mvfp.model import AttentiveProbe  # noqa: E402
+from mvfp.model import AttentiveProbe, MultiViewPredictor, PoseEncoder  # noqa: E402
+from mvfp.poses import normalize_poses  # noqa: E402
 from mvfp.utils import get_device, load_config, seed_everything  # noqa: E402
+from torch import nn  # noqa: E402
 from train_probe import build_representation  # noqa: E402
 
-MODES = ["mean", "raw", "raw2x2", "untrained", "student", "raw+untrained", "raw+student"]
+MODES = ["mean", "raw", "raw2x2", "untrained", "student", "raw+untrained", "raw+student", "raw+pose", "supervised"]
 
 
 class CountViews(DeviceViews):
@@ -56,16 +64,32 @@ class CountViews(DeviceViews):
         return b
 
 
-@torch.no_grad()
-def tokens(mode, encoder, b):
-    if mode == "raw2x2":
-        g = b["grid"]
-        return g.reshape(g.shape[0], -1, g.shape[-1])
-    f, p = b["feats"], b["poses"]
-    if encoder is None:
-        return f
-    z = encoder.encode_views(f, p)
-    return torch.cat([f, z], 1) if encoder.with_raw else z
+class Tokenizer(nn.Module):
+    """Batch -> probe tokens. Trainable only for raw+pose and supervised; frozen encoders stay frozen."""
+
+    def __init__(self, mode, frozen_encoder, cfg):
+        super().__init__()
+        self.mode = mode
+        self.__dict__["frozen"] = frozen_encoder          # not a submodule: never trained or copied
+        if mode == "raw+pose":
+            self.pose = PoseEncoder(cfg["model"]["feat_dim"])
+        if mode == "supervised":
+            self.enc = MultiViewPredictor(**cfg["model"])
+
+    def forward(self, b):
+        if self.mode == "raw2x2":
+            g = b["grid"]
+            return g.reshape(g.shape[0], -1, g.shape[-1])
+        f, p = b["feats"], b["poses"]
+        if self.mode in ("raw", "mean"):
+            return f
+        if self.mode == "raw+pose":
+            return f + self.pose(normalize_poses(p))
+        if self.mode == "supervised":
+            return self.enc.encode_views(f, p)
+        with torch.no_grad():
+            z = self.frozen.encode_views(f, p)
+        return torch.cat([f, z], 1) if self.frozen.with_raw else z
 
 
 def count_metrics(pred, true, seen):
@@ -82,20 +106,22 @@ def count_metrics(pred, true, seen):
 
 
 @torch.no_grad()
-def predict(mode, probe, encoder, batches, mean_rate=None):
+def predict(mode, probe, tok, batches, mean_rate=None):
     preds, trues, seens = [], [], []
-    if probe is not None:
-        probe.eval()
+    for m in (probe, tok):
+        if m is not None:
+            m.eval()
     for b in batches:
         if mode == "mean":
             p = mean_rate.expand_as(b["counts"])
         else:
-            p = torch.exp(probe(tokens(mode, encoder, b)).float())
+            p = torch.exp(probe(tok(b)).float())
         preds.append(p.cpu().numpy())
         trues.append(b["counts"].cpu().numpy())
         seens.append(b["vis"].any(1).cpu().numpy())
-    if probe is not None:
-        probe.train()
+    for m in (probe, tok):
+        if m is not None:
+            m.train()
     return np.concatenate(preds), np.concatenate(trues), np.concatenate(seens)
 
 
@@ -107,23 +133,33 @@ def run_k(k, mode, encoder, in_dim, n_classes, views, cfg, device, seed):
         return {"k": k, **count_metrics(*predict(mode, None, None, test_batches(), mean_rate))}
     seed_everything(seed)
     probe = AttentiveProbe(in_dim, n_classes).to(device)
-    opt = torch.optim.AdamW(probe.parameters(), lr=pc["lr"], weight_decay=pc["weight_decay"])
+    tok = Tokenizer(mode, encoder, cfg).to(device)
+    groups = [{"params": list(probe.parameters()), "lr": pc["lr"]}]
+    tok_params = [p for p in tok.parameters() if p.requires_grad]
+    if tok_params:
+        groups.append({"params": tok_params, "lr": cfg["train"]["lr"] if mode == "supervised" else pc["lr"]})
+    opt = torch.optim.AdamW(groups, weight_decay=pc["weight_decay"])
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=pc["epochs"])
     gen = torch.Generator(device=device).manual_seed(seed * 1000 + k)
     best, best_state, best_epoch = float("inf"), None, -1
     for epoch in range(pc["epochs"]):
         for b in views["train"].epoch(pc["batch_size"], k, gen):
-            loss = F.poisson_nll_loss(probe(tokens(mode, encoder, b)), b["counts"], log_input=True)
+            loss = F.poisson_nll_loss(probe(tok(b)), b["counts"], log_input=True)
             opt.zero_grad(set_to_none=True)
             loss.backward()
+            if tok_params:
+                torch.nn.utils.clip_grad_norm_(tok_params, 1.0)
             opt.step()
         sched.step()
-        val = count_metrics(*predict(mode, probe, encoder, views["val"].fixed(k, reps=2, seed=99 + k)))["mae_present"]
+        val = count_metrics(*predict(mode, probe, tok, views["val"].fixed(k, reps=2, seed=99 + k)))["mae_present"]
         if val < best:
-            best, best_state, best_epoch = val, copy.deepcopy(probe.state_dict()), epoch
-    probe.load_state_dict(best_state)
+            best, best_epoch = val, epoch
+            best_state = (copy.deepcopy(probe.state_dict()), copy.deepcopy(tok.state_dict()))
+    probe.load_state_dict(best_state[0])
+    tok.load_state_dict(best_state[1])
     return {"k": k, "val_mae_present": best, "best_epoch": best_epoch,
-            **count_metrics(*predict(mode, probe, encoder, test_batches()))}
+            "n_trainable_tokenizer": sum(p.numel() for p in tok_params),
+            **count_metrics(*predict(mode, probe, tok, test_batches()))}
 
 
 def main():
@@ -147,8 +183,10 @@ def main():
     counts = np.load(root / "counts.npy")
     grid = np.load(root / "patch2x2.npy", mmap_mode="r") if args.mode == "raw2x2" else None
     splits = store.splits(cfg["data"]["val_frac"], seed=0)
-    if args.mode in ("mean", "raw", "raw2x2"):
+    if args.mode in ("mean", "raw", "raw2x2", "raw+pose"):
         encoder, in_dim = None, cfg["model"]["feat_dim"]
+    elif args.mode == "supervised":
+        encoder, in_dim = None, cfg["model"]["d"]
     else:
         encoder, in_dim = build_representation(args.mode, cfg, args.ckpt, device)
     views = {name: CountViews(store, idx, device, counts, grid) for name, idx in splits.items()}

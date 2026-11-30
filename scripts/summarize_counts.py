@@ -18,7 +18,7 @@ for f in sorted(root.glob("seed*/count_*.json")):
     d = json.loads(f.read_text())
     for r in d["rows"]:
         res[d["mode"]][(d["seed"], r["k"])] = r
-order = ["mean", "raw", "raw2x2", "untrained", "student", "raw+untrained", "raw+student"]
+order = ["mean", "raw", "raw2x2", "raw+pose", "untrained", "student", "supervised", "raw+untrained", "raw+student"]
 modes = [m for m in order if m in res]
 ks = sorted({k for m in res for (_, k) in res[m]})
 seeds = sorted({s for m in res for (s, _) in res[m]})
