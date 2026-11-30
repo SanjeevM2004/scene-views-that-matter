@@ -6,7 +6,7 @@ scene information than the K raw views it was built from?
 
 ## Model (`mvfp/model.py`)
 - Frozen DINOv2-B CLS per view, precomputed.
-- Context path: K views → LayerNorm + Linear 768→384, plus a pose code (MLP on translation + 6D rotation, in a frame built only from the context cameras) → 4-layer transformer with 8 learned latent tokens → z [B, 8, 384].
+- Context path: K views → LayerNorm + Linear 768→384, plus a pose code (MLP on translation + 6D rotation, in a frame built only from the context cameras) → 4-layer transformer with 8 learned latent tokens → z [B, 8, 384].0
 - Predictor: target pose code + query token → 2 layers that cross-attend to **z only** → Linear 384→768.
 - Loss: Smooth-L1 against the target views' CLS, layer-normalized without learned parameters. Targets are frozen, so there's no EMA and no collapse.
 - 11.4M trainable parameters at d=384 (an earlier estimate of ~5M was wrong). K is drawn from [2, 8] per batch, out of 16 views drawn from the 32 candidates per scan.
@@ -121,3 +121,66 @@ Unseen-object AP at K=4: raw 0.699, student 0.701, raw+student 0.700.
 **Next (experiment 2):** a spatial target and a spatial probe.
 - Target: the unseen view's 2×2 patch grid (already extracted in `patch2x2.npy`) instead of the CLS vector.
 - Probe: **novel-view visibility**. Given z (or the raw views) and the pose of a held-out view, predict which classes that view sees (`vis.npy`). Raw views can't answer this without reasoning about where the camera is, which is exactly what a pose-conditioned scene representation should provide.
+
+## Counting follow-up (2026-11-30): per-class instance counts, d=768, 3 seeds
+`scripts/train_count_probe.py` (job `slurm/exp1_count.sbatch`). Setup:
+- Same attentive probe, splits and fixed test view subsets as the presence probe.
+- Poisson NLL on the 17 per-class counts.
+- Scored on the Validation fold, 549 scans, 14,900 present (scan, class) pairs per K.
+- Lower MAE is better. Mean ± std over seeds 0–2.
+
+**MAE on present classes** (|predicted − true count|, classes with ≥ 1 instance):
+
+| mode | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| mean (no views, training-mean count) | 1.181 | 1.181 | 1.181 | 1.181 |
+| raw CLS | 0.906 ± .008 | 0.864 ± .005 | 0.815 ± .008 | 0.790 ± .011 |
+| raw 2×2 patches | 0.898 ± .001 | 0.851 ± .004 | 0.805 ± .006 | 0.759 ± .013 |
+| untrained z | 0.917 ± .004 | 0.872 ± .003 | 0.826 ± .009 | 0.806 ± .010 |
+| **student z** | **0.864 ± .008** | **0.818 ± .010** | **0.779 ± .001** | 0.760 ± .010 |
+| raw + untrained | 0.895 ± .004 | 0.855 ± .004 | 0.804 ± .014 | 0.794 ± .005 |
+| raw + student | 0.866 ± .010 | 0.822 ± .009 | 0.781 ± .008 | 0.761 ± .021 |
+
+**Exact count accuracy on present classes** (rounded prediction = true):
+
+| mode | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| mean | 0.193 | 0.193 | 0.193 | 0.193 |
+| raw CLS | 0.405 | 0.421 | 0.446 | 0.470 |
+| raw 2×2 | 0.404 | 0.432 | 0.459 | 0.475 |
+| untrained z | 0.391 | 0.413 | 0.439 | 0.440 |
+| student z | 0.444 | 0.456 | 0.464 | 0.472 |
+| raw + untrained | 0.410 | 0.426 | 0.450 | 0.465 |
+| raw + student | 0.441 | 0.448 | 0.463 | 0.473 |
+
+**Paired difference in MAE vs raw CLS** (same seed, same test subsets; mean [min, max] over seeds; negative = better):
+
+| mode | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| raw 2×2 | −0.007 [−.017, +.002] | −0.013 [−.015, −.011] | −0.010 [−.015, −.007] | −0.031 [−.049, −.009] |
+| untrained z | +0.012 [+.007, +.021] | +0.009 [+.001, +.017] | +0.011 [+.001, +.029] | +0.016 [+.012, +.023] |
+| **student z** | **−0.042 [−.048, −.037]** | **−0.045 [−.058, −.035]** | **−0.036 [−.044, −.029]** | −0.030 [−.033, −.025] |
+| raw + untrained | −0.010 [−.014, −.005] | −0.008 [−.015, +.002] | −0.011 [−.018, −.006] | +0.004 [−.004, +.012] |
+| raw + student | −0.040 [−.044, −.037] | −0.041 [−.055, −.030] | −0.034 [−.036, −.032] | −0.029 [−.038, −.017] |
+
+Share of present classes not visible in any context view (class-level frustum test): 0.68 / 0.49 / 0.28 / 0.11 at K = 2 / 4 / 8 / 16.
+
+**Reading.**
+- **Few vs many views:** with raw CLS, the error falls from 0.864 (K=4) to 0.790 (K=16), and exact accuracy rises from 0.42 to 0.47. It's a real gap, though a moderate one.
+- **The Exp1 encoder helps on counting**, unlike on presence:
+  - The student beats raw at every K, in every seed (all [min, max] negative).
+  - The untrained encoder is *worse* than raw, so the gain comes from the prediction objective, not the architecture.
+  - In the matched-capacity test, raw + student beats raw + untrained by about 0.03 at K ≤ 8.
+- **In view terms, the student needs about half the views:**
+  - student K=2 (0.864) = raw K=4 (0.864)
+  - student K=4 (0.818) ≈ raw K=8 (0.815)
+  - student K=8 (0.779) beats raw K=16 (0.790)
+  - At K=4 the student closes about 61% of the raw K=4 → K=16 gap (0.045 of 0.074). The student was trained with K ≤ 8, so K=16 is out of distribution.
+- **2×2 patches help raw only a little** (−0.01 to −0.03), less than the student does.
+- **The seen/unseen split here is confounded**, so I left it out of the reading. Classes visible in the views are the frequent, many-instance ones, which is why even the no-view `mean` row has a *higher* error on "seen" classes (1.37 vs 0.98 at K=4).
+
+**Open confound, to rule out before claiming anything.**
+- The student encoder receives the **camera poses**; the raw rows don't.
+- The untrained encoder also gets poses and does worse, so poses passed through a random network don't help.
+- But a trained network could use poses to avoid counting the same object twice across views. That would be a legitimate part of the representation, but it should be measured.
+- The clean control is a **raw + pose** row: raw CLS plus the same pose code, with no prediction training.
