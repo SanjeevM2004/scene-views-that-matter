@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1240 700" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52514e"/>
+    </marker>
+    <style>
+      .t  { font-size: 13px; font-weight: 600; fill: #0b0b0b; }
+      .s  { font-size: 11.5px; fill: #52514e; }
+      .d  { font-size: 11.5px; fill: #0b0b0b; font-family: Consolas, Menlo, monospace; }
+      .h  { font-size: 14px; font-weight: 600; }
+      .ln { stroke: #52514e; stroke-width: 1.4; fill: none; marker-end: url(#a); }
+    </style>
+  </defs>
+  <rect width="1240" height="700" fill="#fcfcfb"/>
+
+  <text x="30" y="34" font-size="18" font-weight="600" fill="#0b0b0b">Exp1 model (d = 768): K posed views → scene latent z → predict unseen views; z is then probed</text>
+  <text x="30" y="56" class="s">B = batch, K = context views, T = held-out target views. Shapes are written between blocks as [B, …, channels].</text>
+
+  <!-- ============ 1. ENCODER ============ -->
+  <text x="30" y="96" class="h" fill="#2a78d6">1 · Scene encoder (trained)</text>
+
+  <rect x="30" y="120" width="150" height="56" rx="6" fill="#f0efec" stroke="#8a8984"/>
+  <text x="105" y="143" text-anchor="middle" class="t">K context views</text>
+  <text x="105" y="161" text-anchor="middle" class="s">RGB, 224 × 168</text>
+  <path class="ln" d="M180,148 H208"/>
+
+  <rect x="210" y="120" width="150" height="56" rx="6" fill="#f0efec" stroke="#8a8984"/>
+  <text x="285" y="143" text-anchor="middle" class="t">DINOv2-B (frozen)</text>
+  <text x="285" y="161" text-anchor="middle" class="s">CLS token per view</text>
+  <path class="ln" d="M360,148 H398"/>
+  <text x="379" y="113" text-anchor="middle" class="d">[B,K,768]</text>
+
+  <rect x="400" y="120" width="170" height="56" rx="6" fill="#e8f0fb" stroke="#2a78d6"/>
+  <text x="485" y="143" text-anchor="middle" class="t">LayerNorm + Linear</text>
+  <text x="485" y="161" text-anchor="middle" class="s">768 → 768</text>
+  <path class="ln" d="M570,148 H588"/>
+
+  <circle cx="600" cy="148" r="11" fill="#fcfcfb" stroke="#2a78d6" stroke-width="1.6"/>
+  <text x="600" y="153" text-anchor="middle" font-size="16" fill="#2a78d6">+</text>
+  <path class="ln" d="M611,148 H638"/>
+  <text x="624" y="113" text-anchor="middle" class="d">[B,K,768]</text>
+
+  <rect x="640" y="120" width="170" height="56" rx="6" fill="#e8f0fb" stroke="#2a78d6"/>
+  <text x="725" y="143" text-anchor="middle" class="t">Prepend 8 learned</text>
+  <text x="725" y="161" text-anchor="middle" class="s">latent tokens</text>
+  <path class="ln" d="M810,148 H848"/>
+  <text x="829" y="113" text-anchor="middle" class="d">[B,8+K,768]</text>
+
+  <rect x="850" y="120" width="190" height="56" rx="6" fill="#e8f0fb" stroke="#2a78d6"/>
+  <text x="945" y="143" text-anchor="middle" class="t">Transformer encoder × 2</text>
+  <text x="945" y="161" text-anchor="middle" class="s">self-attention, 6 heads, MLP 1536</text>
+  <path class="ln" d="M1040,148 H1068"/>
+
+  <rect x="1070" y="120" width="150" height="56" rx="6" fill="#e8f0fb" stroke="#2a78d6"/>
+  <text x="1145" y="143" text-anchor="middle" class="t">Keep the 8 latents</text>
+  <text x="1145" y="161" text-anchor="middle" class="s">+ LayerNorm</text>
+  <path class="ln" d="M1145,176 V218"/>
+
+  <rect x="1070" y="220" width="150" height="50" rx="8" fill="#2a78d6"/>
+  <text x="1145" y="241" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">scene latent z</text>
+  <text x="1145" y="259" text-anchor="middle" font-size="12" fill="#ffffff" font-family="Consolas, Menlo, monospace">[B, 8, 768]</text>
+
+  <!-- pose branch -->
+  <rect x="120" y="222" width="250" height="56" rx="6" fill="#f0efec" stroke="#8a8984"/>
+  <text x="245" y="245" text-anchor="middle" class="t">Context camera poses [B,K,4,4]</text>
+  <text x="245" y="263" text-anchor="middle" class="s">in a frame built from the context cameras</text>
+  <path class="ln" d="M370,250 H398"/>
+
+  <rect x="400" y="222" width="170" height="56" rx="6" fill="#e8f0fb" stroke="#2a78d6"/>
+  <text x="485" y="245" text-anchor="middle" class="t">Pose MLP</text>
+  <text x="485" y="263" text-anchor="middle" class="s">9 → 768 → 768 (xyz + 6D rot)</text>
+  <path class="ln" d="M570,250 H600 V161"/>
+
+  <!-- ============ 2. PREDICTOR ============ -->
+  <line x1="30" y1="312" x2="1220" y2="312" stroke="#e6e5e0"/>
+  <text x="30" y="340" class="h" fill="#eb6834">2 · Predictor (used only for training; discarded afterwards)</text>
+
+  <rect x="30" y="364" width="230" height="56" rx="6" fill="#f0efec" stroke="#8a8984"/>
+  <text x="145" y="387" text-anchor="middle" class="t">Held-out target poses</text>
+  <text x="145" y="405" text-anchor="middle" class="s">[B,T,4,4],  T = 16 − K</text>
+  <path class="ln" d="M260,392 H288"/>
+
+  <rect x="290" y="364" width="210" height="56" rx="6" fill="#fdeee6" stroke="#eb6834"/>
+  <text x="395" y="387" text-anchor="middle" class="t">Pose MLP (shared) + query</text>
+  <text x="395" y="405" text-anchor="middle" class="s">one query per target view</text>
+  <path class="ln" d="M500,392 H538"/>
+  <text x="519" y="357" text-anchor="middle" class="d">[B,T,768]</text>
+
+  <rect x="540" y="364" width="210" height="56" rx="6" fill="#fdeee6" stroke="#eb6834"/>
+  <text x="645" y="387" text-anchor="middle" class="t">Cross-attention × 2</text>
+  <text x="645" y="405" text-anchor="middle" class="s">queries read z only</text>
+  <path class="ln" d="M1110,270 L700,362"/>
+  <text x="905" y="306" text-anchor="middle" class="s">z as keys / values</text>
+  <path class="ln" d="M750,392 H778"/>
+
+  <rect x="780" y="364" width="170" height="56" rx="6" fill="#fdeee6" stroke="#eb6834"/>
+  <text x="865" y="387" text-anchor="middle" class="t">LayerNorm + Linear</text>
+  <text x="865" y="405" text-anchor="middle" class="s">768 → 768</text>
+  <path class="ln" d="M950,392 H978"/>
+
+  <rect x="980" y="364" width="240" height="56" rx="6" fill="#ffffff" stroke="#eb6834" stroke-dasharray="4 3"/>
+  <text x="1100" y="387" text-anchor="middle" class="t">Predicted CLS  [B,T,768]</text>
+  <text x="1100" y="405" text-anchor="middle" class="s">Smooth-L1 vs LayerNorm(true CLS)</text>
+
+  <!-- ============ 3. PROBE ============ -->
+  <line x1="30" y1="452" x2="1220" y2="452" stroke="#e6e5e0"/>
+  <text x="30" y="480" class="h" fill="#1baf7a">3 · Counting probe (evaluation; encoder frozen)</text>
+
+  <rect x="30" y="504" width="230" height="56" rx="8" fill="#2a78d6"/>
+  <text x="145" y="527" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">z from the frozen encoder</text>
+  <text x="145" y="545" text-anchor="middle" font-size="12" fill="#ffffff" font-family="Consolas, Menlo, monospace">[B, 8, 768]</text>
+  <path class="ln" d="M260,532 H288"/>
+
+  <rect x="290" y="504" width="210" height="56" rx="6" fill="#e3f5ee" stroke="#1baf7a"/>
+  <text x="395" y="527" text-anchor="middle" class="t">LayerNorm + Linear</text>
+  <text x="395" y="545" text-anchor="middle" class="s">768 → 384</text>
+  <path class="ln" d="M500,532 H538"/>
+  <text x="519" y="497" text-anchor="middle" class="d">[B,8,384]</text>
+
+  <rect x="540" y="504" width="210" height="56" rx="6" fill="#e3f5ee" stroke="#1baf7a"/>
+  <text x="645" y="527" text-anchor="middle" class="t">1 learned query attends</text>
+  <text x="645" y="545" text-anchor="middle" class="s">over the 8 tokens (6 heads)</text>
+  <path class="ln" d="M750,532 H778"/>
+  <text x="764" y="497" text-anchor="middle" class="d">[B,384]</text>
+
+  <rect x="780" y="504" width="170" height="56" rx="6" fill="#e3f5ee" stroke="#1baf7a"/>
+  <text x="865" y="527" text-anchor="middle" class="t">LayerNorm + Linear</text>
+  <text x="865" y="545" text-anchor="middle" class="s">384 → 17</text>
+  <path class="ln" d="M950,532 H978"/>
+
+  <rect x="980" y="504" width="240" height="56" rx="6" fill="#ffffff" stroke="#1baf7a" stroke-dasharray="4 3"/>
+  <text x="1100" y="527" text-anchor="middle" class="t">log expected count, 17 classes</text>
+  <text x="1100" y="545" text-anchor="middle" class="s">Poisson loss vs true counts</text>
+
+  <!-- footer -->
+  <text x="30" y="604" class="s">Training: each step draws 16 of a scan's 32 views; K ∈ [2, 8] are context, the other T = 16 − K are targets. 20k steps, batch 64, AdamW.</text>
+  <text x="30" y="624" class="s">Encoder + predictor: about 20.7M trainable parameters. DINOv2 is never trained. After training only the encoder is kept.</text>
+  <text x="30" y="644" class="s">Baseline rows use the same probe on other tokens: raw = the K CLS vectors [B,K,768]; raw + pose = CLS + a pose code; supervised = this encoder trained on counts.</text>
+</svg>
