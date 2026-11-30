@@ -184,3 +184,43 @@ Share of present classes not visible in any context view (class-level frustum te
 - The untrained encoder also gets poses and does worse, so poses passed through a random network don't help.
 - But a trained network could use poses to avoid counting the same object twice across views. That would be a legitimate part of the representation, but it should be measured.
 - The clean control is a **raw + pose** row: raw CLS plus the same pose code, with no prediction training.
+
+### Pose-confound controls (2026-11-30, 3 seeds)
+Expected readings, written in the commit message before running: raw + pose ≈ raw means poses alone don't explain the student's gain; raw + pose ≈ student means they do.
+
+The two control rows:
+- **raw + pose:** raw CLS plus a learned pose code. It uses the same `PoseEncoder` and context-normalised poses as the exp1 encoder (0.6M parameters), trained with the probe on counts.
+- **supervised:** the exp1 encoder architecture from random init, trained end-to-end on counts at each K (20.7M parameters, encoder lr 3e-4). It's a reference for what direct count labels can reach, not a competitor.
+
+| MAE on present classes | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| raw | 0.906 | 0.864 | 0.815 | 0.790 |
+| raw + pose | 0.897 ± .005 | 0.849 ± .010 | 0.803 ± .017 | 0.777 ± .015 |
+| **student z** (frozen, no count labels) | **0.864** | **0.818** | **0.779** | 0.760 |
+| supervised (same architecture, trained on counts) | 0.843 ± .004 | 0.796 ± .011 | 0.763 ± .007 | 0.742 ± .004 |
+
+Exact-count accuracy:
+- raw + pose: 0.411 / 0.430 / 0.455 / 0.461
+- student: 0.444 / 0.456 / 0.464 / 0.472
+- supervised: 0.460 / 0.475 / 0.487 / 0.487
+
+Paired differences in MAE (mean [min, max] over seeds):
+
+| | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| raw + pose − raw | −0.008 [−.018, −.003] | −0.014 [−.020, −.006] | −0.012 [−.024, .000] | −0.012 [−.025, +.010] |
+| **student − (raw + pose)** | **−0.034 [−.045, −.023]** | **−0.031 [−.051, −.015]** | **−0.025 [−.044, −.012]** | −0.017 [−.034, −.007] |
+| supervised − (raw + pose) | −0.055 | −0.054 | −0.040 | −0.036 |
+| student − supervised | +0.021 [+.011, +.030] | +0.023 [+.016, +.035] | +0.015 [+.007, +.022] | +0.018 [+.010, +.024] |
+
+**Reading.**
+1. **Poses help a little, but explain only part of the student's gain.** At K=4 the student is 0.045 better than raw. Giving the probe the poses recovers 0.014 of that (about 30%). The remaining 0.031 holds in every seed and at every K.
+2. **The remainder comes from the view-prediction pretraining, not from the architecture.** The same architecture, untrained and frozen, is *worse* than raw (0.872 at K=4).
+3. **The student closes about 58% of the gap between raw + pose and a fully supervised encoder** at K=4 (0.031 of 0.053), without ever seeing a count label. The supervised encoder stays better at every K (by about 0.02), as expected for a model trained on the task.
+4. **The view-saving reading from the first counting run still holds after the pose control:** student K=4 (0.818) is still about equal to raw K=8 (0.815) and better than raw + pose K=8 (0.803 ± .017 is within noise of it).
+
+**Limits.**
+- One dataset (ARKitScenes), one task (17-class counts), one token type (CLS).
+- The effects are moderate: about 0.03 MAE, about 3 points of exact accuracy.
+- The raw + pose probe has one attention layer, while the student has 2 transformer layers. The *untrained* control rules out "more layers" as the explanation for frozen features, but a trained 2-layer model on raw + pose *is* the supervised row. So "pretraining helps" is shown relative to frozen raw features and pose-aware probes, not relative to supervised training.
+- raw + pose overfits early at K ≥ 8 (best epoch 4–8 of 60) and has the largest seed spread.
