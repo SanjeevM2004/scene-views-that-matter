@@ -101,3 +101,26 @@ python -m conditioning.coverage runs/question-conditioning/primary/seed*/predict
 ```
 
 The default voxel side is 5 cm and valid depth is greater than zero and at most 5 m. The diagnostic undoes the manifest's image rotation, back-projects depth into world coordinates and divides the union of occupied surface voxels by the sum of each view's occupied voxel count. A small ratio indicates repeated coverage. The report groups counting and object-size changes by ratio tertile at fixed selector, frame count and seed. It records how many endpoint pairs lacked usable depth.
+
+## Which conditioning weight works at different levels of geometric coverage?
+
+The parent study answers where to use the question and how its value changes across tasks and frame budgets. This branch adds a CPU analysis for the remaining comparison. At each selector and frame count, does geometric coverage help choose a better aggregation weight for the same question category?
+
+Run the primary study once. Its saved predictions for the selection, confirmation and test splits supply all five weights. Supply raw ARKitScenes depth and intrinsics for scans in all three splits. From the repo root on HPC, run:
+
+```sh
+python -m conditioning.coverage_rules \
+  --primary runs/question-conditioning/primary \
+  --manifest data/arkit_manifest.jsonl \
+  --root "/scratch/$USER/arkitscenes/3dod" \
+  --out runs/question-conditioning/coverage-rules.json
+```
+
+1. **Measure coverage.** For each selected set, divide the distinct surface voxels by the sum of per-frame voxel counts. A small ratio means the views overlap. Multiplying the ratio by the frame count gives coverage in units of the average single view's surface area. At four frames this ranges from one for identical surfaces to four for disjoint surfaces. It is a geometric proxy for distinct views.
+2. **Choose weights on selection rooms.** For each selector and budget, compute coverage tertiles from unique selected view sets with usable depth. For each task and seed, choose the best of the five weights within each band. Also choose one fixed weight using all depth-eligible selection questions for that task, selector, budget and seed. Both rules optimize mean question score. Ties favor the smaller weight. Empty selection bands inherit the fixed weight.
+3. **Evaluate the frozen choices.** Apply the selection cutoffs and weights unchanged to confirmation and held-out test rooms. Both rules see the same questions. Every task, selector and budget reports total and depth-eligible counts, plus question and room counts for each observed band. Missing depth excludes the entire five-weight comparison. A task with no usable selection data has no fitted rule.
+4. **Read the report.** `rules` gives the selected weights and their sample sizes. `evaluations` gives the five-weight score curve and the paired gain over the fixed rule in each band. `five_task_gains` gives the gain in points averaged equally across the five tasks and across seeds, with a paired room-bootstrap interval. A null gain means at least one task lacked eligible paired scores. Small bands and near-ties can make a selected weight unstable.
+
+Use the primary report's four-frame interaction to study whether question-aware selection reduces the need for guided aggregation. Use the coverage report to study whether conditioning strength varies with *observed surface redundancy* at a fixed frame count. Coverage is measured on the selected views, so this comparison is observational. Depth enters the analysis after the model has made its predictions.
+
+For a second comparison, add `--geometry distinct-voxels` and change `--out` to `runs/question-conditioning/coverage-extent-rules.json`. This fits weights using the **absolute count of distinct occupied surface voxels** at the same voxel size. The default `distinct-ratio` measures redundancy. The two analyses can differ because two frame sets can have the same overlap fraction while observing surfaces of very different sizes. Read them as separate comparisons; neither controls for the other.

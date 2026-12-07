@@ -38,6 +38,24 @@ def frame_voxels(root, scene, view, size):
     return set(np.unique(keys).tolist())
 
 
+def surface_measure_reader(root, manifest, voxel_m, measure):
+    @lru_cache(maxsize=32)
+    def voxels(scan, view):
+        return frame_voxels(root, manifest[scan], view, voxel_m)
+
+    @lru_cache(maxsize=4096)
+    def measure_views(scan, views):
+        sets = [voxels(scan, view) for view in views]
+        if any(s is None for s in sets):
+            return None
+        distinct = len(set.union(*sets))
+        if measure == "distinct-voxels":
+            return distinct
+        return distinct / sum(map(len, sets))
+
+    return measure_views
+
+
 def coverage(args):
     if args.voxel_m <= 0:
         raise ValueError("voxel size must be positive")
@@ -62,17 +80,7 @@ def coverage(args):
                 raise ValueError("duplicate endpoint")
             pairs[key][r["alpha"]] = r["score"]
 
-    @lru_cache(maxsize=32)
-    def voxels(scan, view):
-        return frame_voxels(args.root, manifest[scan], view, args.voxel_m)
-
-    @lru_cache(maxsize=4096)
-    def ratio(scan, views):
-        sets = [voxels(scan, view) for view in views]
-        if any(s is None for s in sets):
-            return None
-        return len(set.union(*sets)) / sum(map(len, sets))
-
+    ratio = surface_measure_reader(args.root, manifest, args.voxel_m, "distinct-ratio")
     rows, missing = [], 0
     strata = defaultdict(list)
     for (scan, views, qid, task, sel, k, seed), ends in sorted(pairs.items()):
