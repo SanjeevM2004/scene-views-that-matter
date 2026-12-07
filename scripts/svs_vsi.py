@@ -33,11 +33,12 @@ def main():
     ap.add_argument("--manifest", type=Path, default=Path("data/arkit_manifest.jsonl"))
     ap.add_argument("--out", type=Path, default=Path("data/svs/vsi_arkit.jsonl"))
     ap.add_argument("--hf-name", default="nyu-visionx/VSI-Bench")
+    ap.add_argument("--revision", default=None)
     ap.add_argument("--split", default="test")
     args = ap.parse_args()
 
     from datasets import load_dataset
-    ds = load_dataset(args.hf_name, split=args.split)
+    ds = load_dataset(args.hf_name, split=args.split, revision=args.revision)
     print("columns:", ds.column_names, "| rows:", len(ds))
     print("datasets:", Counter(ds["dataset"]))
 

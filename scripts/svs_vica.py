@@ -47,7 +47,7 @@ def parse_mc(text: str):
     return " ".join(q).strip(), opts
 
 
-def convert_record(rec, vica_type, kind, rng):
+def convert_record(rec, vica_type, kind, rng, open_numeric=False):
     """-> dict with question/options/answer_idx/answer_value, or None if unusable."""
     human = rec["conversations"][0]["value"].replace("<image>", "").strip()
     gt = rec["conversations"][1]["value"].strip()
@@ -61,6 +61,8 @@ def convert_record(rec, vica_type, kind, rng):
         v = float(gt)
     except ValueError:
         return None
+    if open_numeric:
+        return {"question": human, "options": [], "answer_idx": None, "answer_value": v}
     if kind == "count":
         v = int(round(v))
     elif kind == "m":
@@ -78,6 +80,7 @@ def main():
     ap.add_argument("--vica-dir", type=Path, required=True)
     ap.add_argument("--manifest", type=Path, default=Path("data/arkit_manifest.jsonl"))
     ap.add_argument("--out", type=Path, default=Path("data/svs/vica_questions.jsonl"))
+    ap.add_argument("--open-numeric", action="store_true", help="preserve raw numeric labels and omit generated options")
     ap.add_argument("--val-frac", type=float, default=0.1)
     ap.add_argument("--per-scene-type", type=int, default=2, help="keep at most N distinct questions per scene and type")
     ap.add_argument("--seed", type=int, default=0)
@@ -111,11 +114,12 @@ def main():
                     dropped["duplicate"] += 1
                     continue
                 seen.add(key)
-                if per[(scan, our_type)] >= args.per_scene_type:
+                if args.per_scene_type > 0 and per[(scan, our_type)] >= args.per_scene_type:
                     dropped["per-scene cap"] += 1
                     continue
                 qid = f"vica_{our_type}_{vid}_{n}"
-                c = convert_record(rec, vica_type, kind, np.random.default_rng([args.seed, zlib.crc32(qid.encode())]))
+                c = convert_record(rec, vica_type, kind, np.random.default_rng([args.seed, zlib.crc32(qid.encode())]),
+                                   open_numeric=args.open_numeric)
                 if c is None:
                     dropped["unparsable"] += 1
                     continue

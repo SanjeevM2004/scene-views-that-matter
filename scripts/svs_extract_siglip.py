@@ -26,13 +26,14 @@ def main():
     ap.add_argument("--questions", nargs="+", default=["data/svs/questions.jsonl", "data/svs/vsi_arkit.jsonl"])
     ap.add_argument("--out", type=Path, default=Path("data/svs/siglip"))
     ap.add_argument("--model", default="google/siglip-so400m-patch14-384")
+    ap.add_argument("--revision", default=None, help="pin the SigLIP model and processor revision")
     ap.add_argument("--skip-images", action="store_true")
     args = ap.parse_args()
 
     from transformers import AutoModel, AutoProcessor
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = AutoModel.from_pretrained(args.model, torch_dtype=torch.float16 if dev.type == "cuda" else torch.float32).to(dev).eval()
-    proc = AutoProcessor.from_pretrained(args.model)
+    model = AutoModel.from_pretrained(args.model, revision=args.revision, torch_dtype=torch.float16 if dev.type == "cuda" else torch.float32).to(dev).eval()
+    proc = AutoProcessor.from_pretrained(args.model, revision=args.revision)
     args.out.mkdir(parents=True, exist_ok=True)
 
     if not args.skip_images:
