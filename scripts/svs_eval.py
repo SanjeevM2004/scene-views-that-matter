@@ -108,20 +108,24 @@ def score(vlm, qs, sels, batch_size):
             items = [{"qid": qs[i]["qid"], "scan": qs[i]["scan"], "views": sels[i], "prompt": prompt(qs[i], open_ended),
                       "n_options": max(1, len(qs[i]["options"])), "answer_idx": qs[i]["answer_idx"]} for i in idx]
             if open_ended:
-                for i, text in zip(idx, vlm.generate(items)):
+                texts, gen_logp = vlm.generate(items, return_scores=True)
+                for i, text, g in zip(idx, texts, gen_logp):
                     pred = parse_number(text)
-                    res[i] = {"pred_text": text, "pred": pred, "score": mra(pred, qs[i]["answer_value"])}
+                    res[i] = {"pred_text": text, "pred": pred, "score": mra(pred, qs[i]["answer_value"]),
+                              "gen_logp": g}
             else:
                 for i, lp in zip(idx, vlm.option_logprobs(items)):
                     p = int(np.argmax(lp))
                     res[i] = {"pred": p, "score": float(p == qs[i]["answer_idx"]),
-                              "logp_correct": float(lp[qs[i]["answer_idx"]])}
+                              "logp_correct": float(lp[qs[i]["answer_idx"]]),
+                              "logp": [float(x) for x in lp]}
             done = sum(r is not None for r in res)
             if (b // batch_size) % 25 == 0:
                 el = time.time() - t0
                 print(f"    {done}/{len(qs)} questions  {done / max(el, 1e-6):.1f} q/s", flush=True)
     for i, q in enumerate(qs):
-        res[i].update({"qid": q["qid"], "type": q["type"], "views": sels[i], "n_views": len(sels[i])})
+        res[i].update({"qid": q["qid"], "scan": q["scan"], "type": q["type"], "views": sels[i],
+                       "n_views": len(sels[i])})
     return res
 
 

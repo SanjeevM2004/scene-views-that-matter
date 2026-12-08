@@ -74,10 +74,21 @@ class QwenVL:
                 for b, it in enumerate(items)]
 
     @torch.no_grad()
-    def generate(self, items, max_new_tokens=16):
+    def generate(self, items, max_new_tokens=16, return_scores=False):
+        """-> decoded answers; with return_scores, also each answer's mean token log-prob
+        (greedy decoding, padding after EOS excluded), a label-free confidence."""
         inp = self._inputs(items)
-        ids = self.model.generate(**inp, max_new_tokens=max_new_tokens, do_sample=False)
-        return self.proc.batch_decode(ids[:, inp["input_ids"].shape[1]:], skip_special_tokens=True)
+        out = self.model.generate(**inp, max_new_tokens=max_new_tokens, do_sample=False,
+                                  return_dict_in_generate=True, output_scores=return_scores)
+        new = out.sequences[:, inp["input_ids"].shape[1]:]
+        texts = self.proc.batch_decode(new, skip_special_tokens=True)
+        if not return_scores:
+            return texts
+        logp = self.model.compute_transition_scores(out.sequences, out.scores, normalize_logits=True).float()
+        pad = self.proc.tokenizer.pad_token_id
+        keep = (new != pad) if pad is not None else torch.ones_like(new, dtype=torch.bool)
+        mean = (logp.masked_fill(~keep, 0).sum(1) / keep.sum(1).clamp(min=1)).cpu().numpy()
+        return texts, [float(m) for m in mean]
 
 
 class FakeVLM:
@@ -102,6 +113,8 @@ class FakeVLM:
             out.append(torch.log_softmax(torch.tensor(logits), -1).numpy())
         return out
 
-    def generate(self, items, max_new_tokens=16):
+    def generate(self, items, max_new_tokens=16, return_scores=False):
         self.calls += len(items)
-        return [LETTERS[int(np.argmax(lp))] for lp in self.option_logprobs(items)]
+        lps = self.option_logprobs(items)
+        texts = [LETTERS[int(np.argmax(lp))] for lp in lps]
+        return (texts, [float(lp.max()) for lp in lps]) if return_scores else texts
