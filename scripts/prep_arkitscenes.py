@@ -81,17 +81,19 @@ def read_pincam(path: Path):
     return int(w), int(h), fx, fy, cx, cy
 
 
-def read_boxes(path: Path, scale: float = 0.01):
+def read_boxes(path: Path, scale: float = 1.0):
     """-> list of (label, centroid[3], corners[8,3]) in metres.
 
-    ARKitScenes 3DOD boxes are stored in centimetres (verified on real scans:
-    a table is 120 x 77 x 120); trajectories are in metres, hence scale=0.01.
+    Use `obbAligned`: metres, in the same z-up world frame as lowres_wide.traj.
+    The sibling `obb` field is in centimetres in a y-up annotation frame; reading it
+    (as this script did until 2026-12) puts boxes away from the cameras and makes the
+    per-view visibility labels wrong (labels and counts are unaffected).
     """
     data = json.loads(path.read_text())
     boxes = []
     for obj in data.get("data", []):
         label = obj.get("label", "").strip().lower().replace(" ", "_")
-        obb = obj.get("segments", {}).get("obb")
+        obb = obj.get("segments", {}).get("obbAligned")
         if obb is None:
             continue
         c = np.array(obb["centroid"], dtype=np.float64) * scale
@@ -314,7 +316,7 @@ def main():
     ap.add_argument("--n-views", type=int, default=32)
     ap.add_argument("--fps-alpha", type=float, default=1.0, help="metres per unit (1-cos) in FPS distance")
     ap.add_argument("--ts-tol", type=float, default=0.05)
-    ap.add_argument("--box-scale", type=float, default=0.01, help="annotation units -> metres (ARKitScenes: cm)")
+    ap.add_argument("--box-scale", type=float, default=1.0, help="obbAligned units -> metres")
     ap.add_argument("--camera-convention", choices=["opencv", "opengl"], default="opencv")
     # ARKitScenes 3DOD worlds are z-up: verified on real scans, the sky_direction-implied
     # image-up averages to +z with 0.8-0.96 consistency. "auto" guesses per scan (unreliable).

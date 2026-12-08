@@ -39,14 +39,15 @@ def make_fake_scan(root: Path, vid="41069021", n=60, roll_deg=90):
             fdir / "lowres_wide" / f"{name}.png")
         (fdir / "lowres_wide_intrinsics" / f"{name}.pincam").write_text("256 192 211 211 128 96")
     (fdir / "lowres_wide.traj").write_text("\n".join(lines))
-    ann = {"data": [
-        {"label": "chair", "segments": {"obb": {"centroid": [200, 200, 50], "axesLengths": [50, 50, 100],
-                                                "normalizedAxes": [1, 0, 0, 0, 1, 0, 0, 0, 1]}}},
-        {"label": "table", "segments": {"obb": {"centroid": [100, 300, 40], "axesLengths": [100, 100, 80],
-                                                "normalizedAxes": [1, 0, 0, 0, 1, 0, 0, 0, 1]}}},
-        {"label": "plant", "segments": {"obb": {"centroid": [300, 100, 40], "axesLengths": [30, 30, 80],
-                                                "normalizedAxes": [1, 0, 0, 0, 1, 0, 0, 0, 1]}}},
-    ]}
+    def obj(label, c, size):
+        axes = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+        # `obb` is a decoy in another frame and unit (as in the real files); prep must read obbAligned
+        return {"label": label, "segments": {"obb": {"centroid": [9000, 9000, 9000], "axesLengths": [1, 1, 1],
+                                                     "normalizedAxes": axes},
+                                             "obbAligned": {"centroid": c, "axesLengths": size, "normalizedAxes": axes}}}
+
+    ann = {"data": [obj("chair", [2, 2, 0.5], [0.5, 0.5, 1]), obj("table", [1, 3, 0.4], [1, 1, 0.8]),
+                    obj("plant", [3, 1, 0.4], [0.3, 0.3, 0.8])]}
     (sdir / f"{vid}_3dod_annotation.json").write_text(json.dumps(ann))
     return vid
 
@@ -54,7 +55,7 @@ def make_fake_scan(root: Path, vid="41069021", n=60, roll_deg=90):
 def test_prep_fake_scan(tmp_path):
     vid = make_fake_scan(tmp_path)
     args = argparse.Namespace(root=tmp_path, camera_convention="opencv", up_axis="auto",
-                              n_views=32, fps_alpha=1.0, ts_tol=0.05, box_scale=0.01)
+                              n_views=32, fps_alpha=1.0, ts_tol=0.05, box_scale=1.0)
     scans = prep.find_scans(tmp_path)
     assert scans == [(vid, "Training", tmp_path / "Training" / vid)]
     rec = prep.process_scan(scans[0], args, {})
