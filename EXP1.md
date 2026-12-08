@@ -50,7 +50,7 @@ Everything lives in `/scratch/$USER`: the repo, the venv at `venvs/mvfp`, data a
 1. **Layout:** `3dod/<Training|Validation>/<id>/<id>_frames/{lowres_wide,lowres_wide_intrinsics}/<id>_<ts>.{png,pincam}`, plus `lowres_wide.traj` and `<id>_3dod_annotation.json`. Images are 256×192, with about 500 frames per scan.
 2. **Poses:** each `.traj` line is world→camera (angle-axis + translation); we invert it to camera-to-world and use OpenCV axes. Projecting one frame's depth into a frame 10 steps later gives a median depth error of **1.4–1.6 cm**. The three alternative interpretations give 26–45 cm.
 3. **Gravity is +z.** The image-up direction implied by `sky_direction` averages to +z with 0.82–0.96 consistency in 13 of 14 scans, and reconstructed rooms are about 2.9 m tall along z. Guessing the up axis per scan from camera directions was unreliable, so `--up-axis` defaults to `+z`.
-4. **Boxes are in centimetres** (a table measures 120 × 77 × 120), so they are scaled by 0.01 (`--box-scale`). After scaling, 13–35% of boxes fall inside the camera view per frame.
+4. **Boxes: read `obbAligned`** (metres, same z-up frame as the trajectory). The sibling `obb` field is in centimetres in a y-up annotation frame; until 2026-12-08 the prep script read it, so per-view visibility was wrong (see the correction at the end).
 5. **Image rotation comes from poses, not `sky_direction`.** Across the full set (5,035 scans), the per-frame rotations computed from poses agree within a scan for 98.4% of frames. They disagree with Apple's `sky_direction` in about 17% of scans (e.g. 415 `Down` scans need no rotation, and 64 `Up` scans need k=3). Raw-vs-rotated contact sheets show the pose-based rotation is upright in every disagreeing case checked, so the metadata is unreliable there.
 6. `visit_id` is `NA` in `metadata.csv`, so the internal train/val split groups by scan, not by venue. The official Validation fold, used as the test set, is unaffected.
 
@@ -59,7 +59,7 @@ Everything lives in `/scratch/$USER`: the repo, the venv at `venvs/mvfp`, data a
 - Packed images: 17 GB in `/scratch/$USER/arkit_packed`.
 
 ### Pilot numbers (59 Training scans)
-- Present classes visible in K random views (out of 32): 34.9% at K=2, 47.5% at K=4, 80.5% at K=8, 86.5% at K=16. Half the objects are unseen at K=4, so there is real headroom.
+- *(Wrong visibility labels, see the correction at the end.)* Present classes visible in K random views (out of 32): 34.9% at K=2, 47.5% at K=4, 80.5% at K=8, 86.5% at K=16. Half the objects are unseen at K=4, so there is real headroom.
 - CLS variance captured by the top-384 PCA directions: 96.7% (only 1,888 vectors, so this is optimistic). Recheck it on the full set before choosing d=384 over d=768.
 
 ## Local checks (no real data)
@@ -87,7 +87,7 @@ Predictor validation loss at K=4 (lower is better): model 0.266 vs copy-context-
 - The objective adds information beyond the architecture: student beats untrained by 0.03 (d=384) and 0.015 (d=768) at K=4.
 - **The student does not beat raw views.** At K=4, d=768 is +0.005 over raw and closes about 9% of the raw K=4 to K=16 gap (0.782 to 0.836), which is within single-seed noise. The pass criterion is not met yet.
 - d=768 beats d=384 at every K, confirming the bottleneck warning (only 93.8% of feature variance fits in 384 dims).
-- Unseen-object AP is about 0.70 for both raw and student at K=4. The probe already infers unseen objects from room-level context, and prediction adds nothing measurable there.
+- *(Wrong visibility labels, see the correction at the end.)* Unseen-object AP is about 0.70 for both raw and student at K=4. The probe already infers unseen objects from room-level context, and prediction adds nothing measurable there.
 
 Cost: feature extraction about 4 min, each train+probe run about 11 min on one A100.
 
@@ -110,7 +110,7 @@ Paired difference vs raw (mean [min, max] over seeds):
 | raw + untrained | +.001 | +.002 | .000 | −.002 |
 | raw + student | +.003 [+.002, +.005] | +.002 [−.001, +.006] | −.003 | −.004 |
 
-Unseen-object AP at K=4: raw 0.699, student 0.701, raw+student 0.700.
+*(Wrong visibility labels, see the correction at the end.)* Unseen-object AP at K=4: raw 0.699, student 0.701, raw+student 0.700.
 
 **Conclusion of experiment 1:** the predictive objective is learned well (K=4 validation loss 0.266 vs 0.376 for the context average), but **it adds almost nothing for object presence**:
 - The gain over raw views is +0.003 to +0.005 mAP at K ≤ 4 (consistent in sign at K=2, but tiny), against a 0.062 gap from K=4 to K=16.
@@ -163,7 +163,7 @@ Unseen-object AP at K=4: raw 0.699, student 0.701, raw+student 0.700.
 | raw + untrained | −0.010 [−.014, −.005] | −0.008 [−.015, +.002] | −0.011 [−.018, −.006] | +0.004 [−.004, +.012] |
 | raw + student | −0.040 [−.044, −.037] | −0.041 [−.055, −.030] | −0.034 [−.036, −.032] | −0.029 [−.038, −.017] |
 
-Share of present classes not visible in any context view (class-level frustum test): 0.68 / 0.49 / 0.28 / 0.11 at K = 2 / 4 / 8 / 16.
+*(Wrong visibility labels, see the correction at the end.)* Share of present classes not visible in any context view (class-level frustum test): 0.68 / 0.49 / 0.28 / 0.11 at K = 2 / 4 / 8 / 16.
 
 **Reading.**
 - **Few vs many views:** with raw CLS, the error falls from 0.864 (K=4) to 0.790 (K=16), and exact accuracy rises from 0.42 to 0.47. It's a real gap, though a moderate one.
@@ -224,3 +224,27 @@ Paired differences in MAE (mean [min, max] over seeds):
 - The effects are moderate: about 0.03 MAE, about 3 points of exact accuracy.
 - The raw + pose probe has one attention layer, while the student has 2 transformer layers. The *untrained* control rules out "more layers" as the explanation for frozen features, but a trained 2-layer model on raw + pose *is* the supervised row. So "pretraining helps" is shown relative to frozen raw features and pose-aware probes, not relative to supervised training.
 - raw + pose overfits early at K ≥ 8 (best epoch 4–8 of 60) and has the largest seed spread.
+
+## Correction (2026-12-08): per-view visibility labels were wrong
+**Cause.** `prep_arkitscenes.py` read the box field `obb` (centimetres, y-up annotation frame) instead of `obbAligned` (metres, trajectory frame). Found on a sample scan where a sink in plain view was labelled not visible. Fixed, and `vis.npy` rebuilt for all 5,035 scans with `scripts/rebuild_vis.py`.
+
+**Not affected:** class counts (recomputed, identical to `counts.npy`), presence, poses, training, overall mAP and count MAE, so the counting results and figure stand.
+
+**Present classes visible in at least one of K views (test fold):**
+
+| K | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|
+| old (wrong) | 0.332 | 0.510 | 0.722 | 0.887 |
+| corrected | 0.480 | 0.699 | 0.872 | 0.971 |
+
+**Presence probe on raw CLS, rerun with corrected labels (seeds 0 and 1 only).** Overall mAP reproduces the original run exactly at every K.
+
+| | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| seen AP, corrected | 0.746 / 0.745 | 0.782 / 0.777 | 0.826 / 0.827 | 0.838 / 0.846 |
+| unseen AP, old | 0.695 / 0.697 | 0.699 / 0.696 | 0.673 / 0.683 | 0.579 / 0.599 |
+| unseen AP, corrected | 0.548 / 0.551 | 0.458 / 0.446 | 0.304 / 0.298 | 0.119 / 0.162 |
+
+So the statement that unseen objects already reach about 0.70 AP from raw views is **withdrawn**. AP on a subset with fewer positives is lower by construction, so the corrected values don't by themselves say how much the probe infers about unseen objects.
+
+**Still pending:** the encoder rows of the presence probe, the counting seen/unseen split, and seed 2 (`slurm/exp1_vis_rerun.sbatch`; it skips finished files). The jobs stopped before finishing.
