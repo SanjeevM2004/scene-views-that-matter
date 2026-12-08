@@ -237,14 +237,38 @@ Paired differences in MAE (mean [min, max] over seeds):
 | old (wrong) | 0.332 | 0.510 | 0.722 | 0.887 |
 | corrected | 0.480 | 0.699 | 0.872 | 0.971 |
 
-**Presence probe on raw CLS, rerun with corrected labels (seeds 0 and 1 only).** Overall mAP reproduces the original run exactly at every K.
+**Probes rerun with the corrected labels (seeds 0–2, jobs completed 2026-12-08).** Overall presence mAP and overall count MAE reproduce the original runs exactly at every K, for every row.
+
+Share of present (scan, class) pairs not visible in any context view: 0.52 / 0.30 / 0.13 / 0.03 at K = 2 / 4 / 8 / 16.
+
+**Object presence, AP, mean over 3 seeds** (higher is better):
 
 | | K=2 | K=4 | K=8 | K=16 |
 |---|---|---|---|---|
-| seen AP, corrected | 0.746 / 0.745 | 0.782 / 0.777 | 0.826 / 0.827 | 0.838 / 0.846 |
-| unseen AP, old | 0.695 / 0.697 | 0.699 / 0.696 | 0.673 / 0.683 | 0.579 / 0.599 |
-| unseen AP, corrected | 0.548 / 0.551 | 0.458 / 0.446 | 0.304 / 0.298 | 0.119 / 0.162 |
+| seen: raw | 0.746 | 0.782 | 0.826 | 0.845 |
+| seen: student z | 0.727 | 0.772 | 0.813 | 0.826 |
+| unseen: raw | 0.551 | 0.453 | 0.301 | 0.139 |
+| unseen: student z | 0.577 | 0.498 | 0.346 | 0.155 |
+| unseen: raw + student | 0.574 | 0.491 | 0.342 | 0.149 |
 
-So the statement that unseen objects already reach about 0.70 AP from raw views is **withdrawn**. AP on a subset with fewer positives is lower by construction, so the corrected values don't by themselves say how much the probe infers about unseen objects.
+Paired student − raw (mean [min, max] over seeds):
 
-**Still pending:** the encoder rows of the presence probe, the counting seen/unseen split, and seed 2 (`slurm/exp1_vis_rerun.sbatch`; it skips finished files). The jobs stopped before finishing.
+| | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| seen | −0.019 [−.022, −.013] | −0.009 [−.017, −.004] | −0.013 [−.016, −.008] | −0.019 [−.028, −.009] |
+| unseen | +0.027 [+.022, +.031] | +0.045 [+.042, +.047] | +0.046 [+.034, +.052] | +0.016 [−.011, +.033] |
+
+**This changes one earlier reading.** "Prediction adds nothing measurable on unseen objects" is wrong: with correct labels the student is better than raw on unseen classes at K ≤ 8 in every seed, and slightly worse on seen classes. The two nearly cancel in overall mAP, which is unchanged.
+- **Not yet attributable to the training objective.** The student receives camera poses and raw does not, and the untrained and raw + pose controls were not run on this split.
+- "Unseen" means outside every context view's field of view (any box corner inside counts as seen; occlusion ignored). At K=16 only 3% of pairs are unseen, so that column is noisy.
+
+**Counting, MAE on present classes, mean over 3 seeds** (lower is better):
+
+| | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| seen: raw | 1.034 | 0.917 | 0.843 | 0.795 |
+| seen: student z | 0.985 | 0.875 | 0.804 | 0.765 |
+| unseen: raw | 0.783 | 0.741 | 0.625 | 0.611 |
+| unseen: student z | 0.748 | 0.688 | 0.611 | 0.590 |
+
+The student is better than raw on both groups at every K in every seed. Seen and unseen MAE are not comparable with each other: visible classes tend to have more instances (the no-view `mean` row shows the same pattern, 1.31 vs 0.89 at K=4).
