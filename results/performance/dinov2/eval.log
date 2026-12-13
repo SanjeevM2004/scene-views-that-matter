@@ -1,8 +1,0 @@
-model dinov2: 200 train rooms, 20 test rooms, occupied base rate 0.251, maps 384-d
-probe rooms: 160 fit + 40 validation (all from train)
-  [probe S] step 500/4000  loss 0.5144  val 0.5437 (best 0.5437 @ 500)  (58s)
-  [probe S] step 1000/4000  loss 0.4969  val 0.5301 (best 0.5301 @ 1000)  (93s)
-  [probe S] step 1500/4000  loss 0.4878  val 0.5194 (best 0.5194 @ 1500)  (126s)
-  [probe S] step 2000/4000  loss 0.4672  val 0.5244 (best 0.5194 @ 1500)  (158s)
-  [probe S] step 2500/4000  loss 0.4598  val 0.5175 (best 0.5175 @ 2500)  (192s)
-  [probe S] step 3000/4000  loss 0.4482  val 0.5160 (best 0.5160 @ 3000)  (226s)
