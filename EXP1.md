@@ -272,3 +272,75 @@ Paired student − raw (mean [min, max] over seeds):
 | unseen: student z | 0.748 | 0.688 | 0.611 | 0.590 |
 
 The student is better than raw on both groups at every K in every seed. Seen and unseen MAE are not comparable with each other: visible classes tend to have more instances (the no-view `mean` row shows the same pattern, 1.31 vs 0.89 at K=4).
+
+## Query probes (2026-12-13): where is each object, what would a new camera see (d=768, 3 seeds)
+`scripts/train_query_probe.py`, labels from `scripts/extract_boxes.py` (corrected `obbAligned` boxes). Setup:
+- One query probe for every row: queries cross-attend to the frozen tokens, 2 blocks.
+- Same splits, and for `loc` the same test view subsets as the counting probe.
+- Rows: raw CLS; raw + learned pose code; **pose only** (camera layout, no image features: the leak control); untrained encoder z; trained encoder z.
+
+### Object location (`loc`)
+Predict the 3D centre of every object that is the only instance of its class in the scan (about 9,155 test objects at K=4; 5,640 inside some context view's frustum, 3,515 in none). Frame: the encoder's context frame. The error is split along / across the ray from the nearest context camera that sees the object.
+
+**Mean error (m), lower is better:**
+
+| | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| raw | 1.970 | 1.936 | 1.916 | 1.904 |
+| pose only | 2.028 | 1.945 | 1.894 | 1.857 |
+| untrained z | 1.978 | 1.898 | 1.848 | 1.752 |
+| raw + pose | 1.794 | 1.570 | 1.303 | **0.996** |
+| **student z** | **1.707** | **1.469** | **1.272** | 1.115 |
+
+**Share within 50 cm:**
+- raw + pose: 0.100 / 0.158 / 0.267 / 0.436
+- student: 0.132 / 0.206 / 0.289 / 0.377
+- pose only: 0.026 / 0.024 / 0.032 / 0.034
+
+**Paired student − (raw + pose), mean error (mean [min, max] over seeds):**
+
+| | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| all objects | −0.088 [−.101, −.077] | −0.101 [−.128, −.087] | −0.031 [−.054, +.003] | +0.119 [+.112, +.128] |
+| objects in some view | −0.098 | −0.079 | +0.007 | +0.131 |
+| objects in no view | −0.081 [−.093, −.067] | −0.137 [−.174, −.112] | −0.206 [−.236, −.185] | −0.164 [−.260, −.072] |
+
+**Objects inside some view: error along vs across the camera ray (m):**
+
+| | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| raw + pose, along / across | 1.013 / 0.763 | 0.868 / 0.750 | 0.719 / 0.722 | 0.582 / 0.641 |
+| student, along / across | 0.915 / 0.739 | 0.792 / 0.729 | 0.726 / 0.726 | 0.685 / 0.715 |
+
+### New-view visibility (`vis`)
+For 4 held-out views per scan, predict which classes each sees. AUC is computed only among classes present in the scan.
+
+**ROC-AUC (present classes):**
+
+| | K=2 | K=4 | K=8 | K=16 |
+|---|---|---|---|---|
+| raw | 0.784 | 0.786 | 0.795 | 0.797 |
+| pose only | 0.758 | 0.744 | 0.745 | 0.752 |
+| untrained z | 0.781 | 0.787 | 0.797 | 0.799 |
+| raw + pose | 0.802 | 0.833 | 0.859 | **0.886** |
+| **student z** | **0.812** | **0.838** | **0.866** | 0.884 |
+
+- **Paired student − (raw + pose):** +0.010 [+.008, +.013] / +0.005 [+.004, +.007] / +0.006 [+.001, +.011] / −0.002 [−.008, +.004].
+- **Paired student − untrained:** +0.031 / +0.051 / +0.069 / +0.085.
+- **mAP (present classes):** student 0.575 / 0.642 / 0.685 / 0.726; raw + pose 0.548 / 0.629 / 0.668 / 0.727.
+
+### Reading
+1. **No leak through the camera layout.** Pose only is no better than raw, or worse, on both tasks (location error about 1.9 m at every K). Where cameras stand does not reveal where objects are.
+2. **Both tasks need poses together with image features.** Raw (no poses) and the untrained encoder barely improve with K. Raw + pose and the student improve steadily.
+3. **The trained encoder beats raw + pose with few views, and most clearly for objects no view saw.**
+   - Location: better at K = 2 and 4 in every seed, tied at 8, worse at 16 (out of its training range, K ≤ 8).
+   - For objects outside every view it is better at every K, by up to 0.21 m.
+   - Visibility: a small but seed-consistent gain at K ≤ 8 (+0.005 to +0.010 AUC), a tie at 16.
+   - The gain over the untrained encoder is large on both tasks, so it comes from the training objective.
+4. **For the paper's "a pose fixes the ray, depth fixes the place": partly supported.**
+   - With 2 views the error along the ray is clearly larger than across it (raw + pose 1.01 vs 0.76 m; student 0.92 vs 0.74 m).
+   - As views are added, the along-ray error falls until it matches the across-ray error by K = 8. More posed views triangulate depth.
+   - So depth along the ray is the larger missing piece **with few views**.
+   - **But the across-ray error is not small either (about 0.7 m).** With one CLS token per image, the probe does not know where in the image the object is. A camera pose fixes the camera, not the ray to an object. The paper's per-patch rays address exactly this.
+   - The claim should therefore read: poses alone, with global image tokens, fix neither the ray nor the depth. Per-patch rays fix the direction, and depth fixes the place.
+   - A depth row (ground-truth depth per patch) was not run. It would show directly whether depth removes the along-ray part.
