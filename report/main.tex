@@ -1,0 +1,699 @@
+% WACV 2027 Paper Template (official author kit: https://wacv.thecvf.com/static/wacv-2027-author-kit-template.zip)
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[T1]{fontenc}   % so XeTeX/tectonic uses Times like pdflatex
+
+%%%%%%%%% PAPER TYPE
+% \usepackage[review,algorithms]{wacv}   % REVIEW version, algorithms track (anonymous)
+\usepackage{wacv}                         % CAMERA-READY version
+% \usepackage[pagenumbers]{wacv}         % force page numbers, e.g. for arXiv
+
+% wacv.sty already loads times, xcolor, graphicx, amsmath, amssymb, booktabs, natbib, caption, subcaption
+\usepackage{multirow}
+\usepackage{enumitem}
+\captionsetup{skip=4pt}
+\usepackage{amsthm}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\newtheorem{proposition}{Proposition}
+
+\definecolor{wacvblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=wacvblue]{hyperref}
+\usepackage[capitalize,nameinlink]{cleveref}
+
+%%%%%%%%% PAPER ID
+\def\wacvPaperID{*****}
+\def\confName{WACV}
+\def\confYear{2027}
+
+
+\newcommand{\bp}{\mathbf{p}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\pmstd}[1]{{\scriptsize$\pm$#1}}
+\setlist{nosep,leftmargin=*}
+
+\begin{document}
+
+\title{Seeing Behind the Frames: Amortized Scene Completion from Sparse Posed Views
+with Depth-Distilled, Geometry-Prior Attention}
+
+\author{Sanjeev M \qquad Sharanya GS \qquad Vinay C \qquad Ashish R\\
+Courant Institute of Mathematical Sciences, New York University\\
+}
+
+\maketitle
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% ABSTRACT
+\begin{abstract}
+A few photos of a room show only part of it, yet people readily guess what lies behind the sofa or around the corner.
+Recent 3D foundation models such as VGGT, CUT3R and Point3R reconstruct the \emph{visible} part of a scene very well,
+but their training objectives only reward points that the given frames see.
+We study \emph{amortized completion}: from $k$ posed RGB frames, build a representation that can be queried at any 3D point,
+including space no frame saw. We make two claims, and test each with paired statistics over held-out rooms of ARKitScenes.
+\textbf{(1) A training pipeline for completion.} It has three parts. We ask occupancy questions only where they can be inferred: seen space and space
+within a radius $\rho$ of the seen surface. A threshold-based BYOL teacher sees the student's frames plus exactly the frames that observe those asked voxels.
+Depth is distilled from a frozen LiDAR autoencoder. This pipeline lifts the VGGT, CUT3R and Point3R architectures from near-zero unseen-surface F1
+(0.17--0.23 at $k{=}10$ with true cameras) to 0.56, and from chance-level AUC on held-out views (0.52--0.54) to 0.75. The gain holds for every architecture and in every room.
+\textbf{(2) An architecture for the pipeline.} A \emph{geometry-prior cross-view attention} lets a patch attend only to other-view patches that may be the same 3D place,
+with logit $q^\top k/\sqrt d+\beta\log P(\text{same place})$. Inside the same pipeline it recovers more hidden surface than the VGGT and CUT3R mixers,
+beats the CUT3R mixer on F1 (16/20 rooms), costs time linear in $k$, and is the fastest mixer from 70 frames on.
+All models are trained on 200 rooms, 4.4\% of the ARKitScenes training videos, on a single 8\,GB GPU.
+\end{abstract}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% INTRO
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_teaser.pdf}
+\caption{\textbf{One held-out test room seen from above, as frames are added} ($k=2,5,20$; floor and ceiling removed; each square is a 10\,cm column).
+Left: what the $k$ cameras saw (geometry only). The VGGT architecture trained with its conventional pipeline rebuilds the visible surface but leaves hidden surface empty (orange).
+The \emph{same} architecture trained with our pipeline fills it in (green). Ours (our pipeline and our geometry-prior attention) fills the most.
+``fills'' = share of the surface no given frame saw that is predicted as surface. Pink marks empty space predicted as surface.}
+\label{fig:teaser}
+\end{figure*}
+
+Building a 3D representation of a scene from a handful of images is a basic problem of computer vision~\cite{schonberger2016colmap,mildenhall2020nerf,wang2024dust3r}.
+Indoor robots, AR headsets and egocentric assistants rarely get a full scan.
+They see a room through a few frames and must still reason about all of it: where free space is, and what the shelf half-hidden behind a door looks like.
+We ask a simple question: given $k$ posed RGB frames of a room, can a model represent the space that \emph{no frame saw}?
+We call this \emph{amortized completion}. ``Amortized'' means the model learns the completion once, over many training rooms, and then applies it in one forward pass,
+instead of optimising per scene~\cite{mildenhall2020nerf}.
+
+\paragraph{Previous models.}
+Classical pipelines first recover cameras with structure-from-motion~\cite{schonberger2016colmap}, then estimate dense depth with multi-view stereo~\cite{yao2018mvsnet}, and fuse it into a volume~\cite{curless1996volumetric,newcombe2011kinectfusion}.
+Learned volumetric methods regress a scene volume directly from posed images~\cite{murez2020atlas,sun2021neuralrecon,sayed2022simplerecon}.
+A newer family of \emph{3D foundation models} predicts point maps straight from images.
+DUSt3R regresses point maps for image pairs~\cite{wang2024dust3r}, and MASt3R adds matching~\cite{leroy2024mast3r}.
+VGGT alternates attention within each frame and globally across all frames~\cite{wang2025vggt}; Fast3R also processes all frames jointly~\cite{yang2025fast3r}.
+Streaming models instead keep a memory that is updated frame by frame:
+Spann3R keeps a spatial memory~\cite{wang2025spann3r}, CUT3R a persistent state of tokens~\cite{wang2025cut3r}, and Point3R an explicit memory of 3D pointers~\cite{wu2025point3r}.
+Implicit and generative models can, in principle, answer queries anywhere:
+occupancy networks represent shape as a function of 3D position~\cite{mescheder2019occupancy}, pixelNeRF conditions a radiance field on image features~\cite{yu2021pixelnerf},
+and GQN renders unseen viewpoints of simple scenes~\cite{eslami2018gqn}.
+Scene completion methods predict occupancy for hidden space from a single depth map~\cite{song2017sscnet} or image~\cite{cao2022monoscene,wimbauer2023behind}.
+
+\paragraph{Common challenges.}
+Four problems make amortized completion hard.
+\emph{(i) Occlusion makes the task ill-posed.} Space no frame saw has no direct evidence~\cite{kutulakos2000carving}.
+Asking a model to predict all of it rewards guessing a room-agnostic prior.
+Single-view completion works learn exactly such priors and blur far-away structure~\cite{song2017sscnet,wimbauer2023behind}.
+\emph{(ii) Visible-only objectives.} The point-map losses of 3D foundation models sum over the pixels of the given frames~\cite{wang2024dust3r,wang2025vggt,wang2025cut3r}.
+Hidden space therefore gets no gradient. CUT3R can read its state for an unseen view~\cite{wang2025cut3r}, but this is not trained or scored as completion of a whole room.
+\emph{(iii) Depth is ambiguous from RGB.} Monocular depth has a scale ambiguity~\cite{eigen2014depth}, and RGB-only depth networks need very large training sets~\cite{ranftl2022midas,yang2024depthanything}.
+Sensor depth is accurate but not available at test time, so it can only serve as privileged information during training~\cite{vapnik2009lupi,lopezpaz2016unifying}.
+\emph{(iv) Cross-view mixing is expensive or lossy.} Global attention over all patches of all frames costs $O((kG)^2)$ for $k$ frames of $G$ patches~\cite{vaswani2017attention,wang2025vggt}.
+Compressing the scene into a fixed state~\cite{wang2025cut3r} or a growing pointer memory~\cite{wu2025point3r} trades accuracy or memory for speed.
+Efficient attention usually restricts attention by a fixed pattern~\cite{child2019sparse} or by hashing~\cite{kitaev2020reformer}, not by 3D geometry.
+
+\paragraph{Our work.}
+We address (i)--(iii) with a training pipeline and (iv) with an architecture.
+The pipeline asks only questions that can be answered.
+For $k$ given frames, it samples occupancy questions in seen space and in \emph{near-hidden} space: voxels no given frame saw, but within a radius $\rho$ of the seen surface.
+Farther voxels are never asked.
+A BYOL student--teacher~\cite{grill2020byol} supplies the matching feature targets.
+The teacher is an exponential moving average (EMA) of the student~\cite{tarvainen2017meanteacher,grill2020byol}. It sees the student's frames plus the frames chosen greedily because they observe the asked near-hidden voxels, until 95\% of them are covered.
+The teacher therefore always sees what is asked, and the target is reachable.
+Depth comes from a frozen autoencoder trained on LiDAR: the RGB student matches its latent code (a form of feature distillation~\cite{romero2015fitnets,gupta2016crossmodal}), and the frozen decoder turns that code into a depth distribution.
+The architecture uses this depth distribution: each patch becomes a 3D Gaussian, and a patch attends only to patches of other views that fall in the same 3D cell.
+The attention logit adds $\beta\log P(\text{same place})$, the exact overlap of the two Gaussians, to the usual image similarity.
+We make two claims and give them equal weight:
+\begin{itemize}
+\item \textbf{Claim 1 (pipeline).} For each of the VGGT, CUT3R and Point3R architectures, training with our pipeline instead of its conventional one raises, room by room, the F1 on all hidden surface and the AUC on what held-out views see. This holds even when the conventional model is given the true cameras.
+\item \textbf{Claim 2 (architecture).} With pipeline, data, losses and readout fixed, replacing the cross-view mixer by geometry-prior attention recovers more hidden surface than the VGGT and CUT3R mixers and gives a higher F1 than the CUT3R mixer, at a cost linear in $k$. It does not improve the ranking of held-out views.
+\end{itemize}
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A completion pipeline: inferable near-hidden questions, a threshold-based BYOL teacher, and depth distilled from a frozen LiDAR autoencoder (\cref{sec:pipeline}).
+\item Geometry-prior cross-view attention: image similarity plus the log-probability that two uncertain depth estimates are the same 3D place, in $O(kGm)$ (\cref{sec:arch}).
+\item A fair evaluation: two protocols (all hidden surface, and held-out views with threshold-free AUC), conventional and controlled baselines on the same rooms, and paired tests over rooms (\cref{sec:exp}).
+\item An ablation of the method's history: frozen features, an early geometry prior, the old 100-view BYOL pipeline with supervised depth KL, autoencoder distillation, and the full method (\cref{sec:ablation}).
+\end{itemize}
+
+\paragraph{Experiments and results.}
+All models are trained on the same 200 ARKitScenes rooms~\cite{baruch2021arkitscenes} and tested on 20 held-out plus 15 further unseen rooms.
+Our pipeline lifts every architecture from F1 0.17--0.23 (true cameras) to 0.56 and from chance AUC to 0.75, in 20 of 20 rooms (\cref{tab:main}, \cref{fig:claim1}).
+Inside it, our attention fills the most hidden surface at every $k$, ties on held-out-view AUC, and is the fastest mixer from $k{=}70$ on (\cref{tab:claim2}, \cref{fig:claim2}).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% RELATED
+\section{Motivation and recent work}
+\label{sec:related}
+
+\textbf{Global multi-view transformers.}
+VGGT patchifies every frame with DINO~\cite{oquab2024dinov2}, adds a camera token, and alternates frame-wise and global self-attention.
+Heads then predict cameras, depth, point maps and tracks~\cite{wang2025vggt}.
+Its training sums confidence-weighted errors over the pixels of the input frames.
+Global attention is exact but quadratic in $kG$; FlashAttention makes it fast in practice~\cite{dao2022flashattention}, but not linear.
+\textbf{Streaming state.}
+CUT3R keeps a set of state tokens. Each new frame reads from the state and writes back into it through two intertwined decoders~\cite{wang2025cut3r}.
+A raymap query can read the state for an unseen camera, which makes CUT3R the closest prior model to our task.
+\textbf{Explicit spatial memory.}
+Point3R stores pointers with 3D positions and features. The image tokens interact with them through a 3D hierarchical rotary encoding, and new pointers are merged with nearby old ones~\cite{wu2025point3r}.
+\textbf{What is missing.}
+All three are trained to reconstruct what the input frames see. The data pipeline decides which questions the model learns to answer.
+Self-supervised methods with an EMA teacher~\cite{grill2020byol,he2020moco,caron2021dino} learn by matching features across two views of the \emph{same} content.
+We instead match a student that does \emph{not} see a voxel to a teacher that does. This is only well-posed when the voxel can be inferred from what the student sees.
+Privileged depth~\cite{vapnik2009lupi} has helped monocular 3D detection through cross-modal distillation~\cite{chong2022monodistill,chen2023bevdistill}.
+We use it for the depth that drives the attention prior.
+\textbf{Our initial study: poses matter, and why depth.}
+Before building the completion model, we tested whether knowing \emph{where} each view was taken carries information that the images lack (\cref{app:pose}).
+A small encoder reads $K$ frozen DINOv2 image tokens plus an MLP code of each camera pose and is trained only to predict the tokens of held-out views from their poses, by cross-attention.
+It never sees a count label. Yet a probe on its frozen latent counts objects (17 classes, 549 ARKitScenes scans, 3 seeds) with 4 views as well as raw DINOv2 does with 8 (MAE 0.818 vs.\ 0.815), and a pose code alone already lowers the error at every $K$.
+A pose fixes the camera, but not where each patch lies along its ray. So two views can only be aligned coarsely, as whole images.
+Depth along the ray turns every patch into a 3D point, so views can be fused exactly where they meet.
+This is why our model gives each patch its camera ray and a distilled depth, and why the attention prior is geometric (\cref{sec:arch}).
+In \cref{app:sota} we describe the three architectures in more detail, with their original figures.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% METHOD
+\section{Method}
+\label{sec:method}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/architecture.png}
+\caption{\textbf{Overview.} \textbf{(A)} Training only: a depth autoencoder is trained on LiDAR and then frozen; its 64-d code $z^*$ is the distillation target.
+\textbf{(B)} Test time, posed RGB only: frozen DINOv2 tokens and camera rays; depth from the shared frozen decoder $D^*$ turns each patch into a 3D Gaussian;
+geometry-prior cross-view attention; a scene memory; refined depth; and a readout that can be queried at any 3D point $x$.
+\textbf{(C)} Training only: near-hidden questions and the threshold-based BYOL teacher. Depth thumbnails and abs-rel are from held-out room 48018381; the query example is training room 40753679.}
+\label{fig:arch}
+\end{figure*}
+
+\paragraph{Problem.}
+A room comes with frames $I_1,\dots,I_k$, camera-to-world poses $(R_i,C_i)$ and intrinsics.
+The model must output a representation that answers, for any $x\in\R^3$, whether $x$ is surface or empty.
+At test time it sees only RGB and poses. LiDAR depth is used only in training.
+For given frames $S$, a 10\,cm voxel is \emph{seen} if some frame in $S$ observes it, with an occlusion test against the mesh.
+It is \emph{near-hidden} if it is not seen but lies within
+$\rho=\mathrm{clip}(0.1\cdot\text{room diagonal},\,0.6,\,1.5)$\,m of the seen surface. Otherwise it is \emph{far-hidden}.
+
+\subsection{Architecture}
+\label{sec:arch}
+
+\paragraph{Image stream.}
+Each frame is encoded by a frozen DINOv2-S~\cite{oquab2024dinov2,dosovitskiy2021vit} into $G=14\times18$ patch tokens $t_i$.
+Each token is combined with an MLP code of its camera ray:
+$s_i=Wt_i+\phi(\mathrm{ray}_i)$. This stream carries semantics and camera; the camera is included because in our pose study it roughly halved the views needed to count objects (\cref{app:pose}).
+
+\paragraph{Depth autoencoder (stage 1, training only).}
+An encoder $E^*$ maps LiDAR depth (log depth plus a valid mask) through a $14\times14$ patch embedding on the DINOv2 grid,
+two transformer blocks~\cite{vaswani2017attention} and LayerNorm~\cite{ba2016layernorm} to a code $z^*\in\R^{64}$ per patch.
+A decoder $D^*$ maps the code to logits over 32 log-spaced depth bins (0.25--8\,m).
+The loss is the cross-entropy to the patch's depth histogram, plus a VICReg-style variance term $\mathrm{relu}(1-\mathrm{std}(z))$ that keeps the code from shrinking~\cite{bardes2022vicreg}.
+It is a deterministic autoencoder, not a variational one.
+After training, both $E^*$ and $D^*$ are frozen. A frozen target cannot collapse with the student.
+The autoencoder reconstructs depth with abs-rel 0.018 on a held-out room, so it is an almost lossless target.
+
+\paragraph{Depth and 3D Gaussians.}
+A head predicts a code $\hat z_i=h_0(s_i)\in\R^{64}$.
+The \emph{shared frozen} decoder gives a depth distribution $p_i(d)=\mathrm{softmax}(D^*(\hat z_i))$.
+From it we take
+\begin{equation}
+\mu_i=\E_{p_i}[\log d],\quad \bp_i=C+e^{\mu_i}r_i,\quad \sigma_i=e^{\mu_i}\,\mathrm{std}_{p_i}[\log d],
+\end{equation}
+where $r_i$ is the patch ray. Each patch becomes a Gaussian $\mathcal N(\bp_i,\sigma_i^2 I)$ whose spread is the model's own depth uncertainty~\cite{kendall2017uncertainty}.
+This is the step the pose study pointed to: a pose alone fixes the ray, and depth fixes the place on it (\cref{sec:related}).
+
+\paragraph{Geometry-prior cross-view attention.}
+Space is cut into 30\,cm cells, using two grids shifted by half a cell.
+Patch $i$ attends only to patches $j$ of \emph{other} views whose $\bp_j$ falls in the same cell, keeping at most $m=16$ per grid.
+Per head, the logit is
+\begin{align}
+\ell_{ij}&=\frac{q_i^\top k_j}{\sqrt d}+\beta\log P_{ij},\\
+\log P_{ij}&=-\frac{\lVert\bp_i-\bp_j\rVert^2}{2\Sigma_{ij}}-\tfrac12\log\Sigma_{ij},\quad \Sigma_{ij}=\sigma_i^2+\sigma_j^2+c^2,
+\end{align}
+with $c=5$\,cm and $\beta$ learned per head.
+Queries, keys and values come from the image stream $s$. Geometry only decides whether two patches can be the same 3D place, so the semantic and geometric channels stay separate.
+$P_{ij}$ is exactly the probability that the two Gaussians mark the same point:
+$\int\mathcal N(x;\bp_i,\sigma_i^2)\,\mathcal N(x;\bp_j,\sigma_j^2)\,dx=\mathcal N(\bp_i-\bp_j;0,\sigma_i^2+\sigma_j^2)$~\cite{petersen2012matrix}.
+The softmax therefore weighs image evidence by $P_{ij}^\beta$.
+With $\beta=0$ this is plain attention, so the prior can be ignored but never forced.
+The log-det term $-\frac12\log\Sigma$ stops uncertain depth from producing confident matches.
+The cell restriction is a design choice, not a lossless approximation of global attention.
+We measured it on the 20 test rooms at $k{=}10$: if the trained blocks attended to \emph{all} other-view patches, the kept neighbours would receive 6--7\% of the attention mass, 60$\times$ more than a random set of the same size (0.1\%).
+So the cell picks the patches that matter most, but it also decides which context a patch can use; the model is trained with this restriction from the start.
+The learned prior weights are $\beta\in[0.66,0.76]$ in the first block and $[0.63,0.68]$ in the second, positive in all 16 heads, so the model uses the prior rather than switching it off.
+Two blocks are used. Their output projection and MLP start at zero, so each block starts as the identity.
+The cost is $O(kGm)$, compared with $O((kG)^2)$ for global attention.
+Neighbours need no correspondence labels: the predicted depth decides which patches meet, and attention learns which of them to use.
+
+\paragraph{Geometry stream and scene memory.}
+A geometry code $g_i=\psi(\hat z_i)+\gamma(\bp_i)$ combines the depth code with a Fourier code of the 3D point~\cite{tancik2020fourier}.
+It is fused with the image stream as $h_i=W_f[s_i;g_i]$.
+A memory of 128 learned latents reads all $h_i$ by cross-attention, thinks with three self-attention blocks, and writes back a context $o_i$ to every patch, as in Perceiver~\cite{jaegle2021perceiver}.
+This gives per-view update maps $\mathrm{maps}_v=t_v+\mathrm{out}(o)$.
+A refined code $\hat z'_i=h([h_i;o_i])$ is decoded by the same $D^*$ into a depth distribution with scene context, $p'_v(d)$.
+
+\paragraph{Querying any point.}
+A point $x$ is projected into each view $v$ at depth $z_v(x)$.
+Its visibility weight is
+$w_v(x)=\sum_b p'_v(b)\exp\!\big(-(\log d_b-\log z_v(x))^2/2\Delta^2\big)+0.05$, where $\Delta$ is one log-bin step.
+This is the probability that $x$ is the visible surface in view $v$, a soft z-buffer.
+The seen feature is the $w$-weighted mean of the maps at the projections of $x$.
+A gated memory query $u(x)$ is added; the gate depends on the number of views $n_x$ that contain $x$, so the memory fills in more where few views saw $x$.
+Ray carving~\cite{kutulakos2000carving,curless1996volumetric} uses $p'_v$ to say whether $x$ lies in front of, at, or behind each view's surface.
+This gives surface and free-space evidence $(S,F)$, and an MLP on $[S,F,\log(1{+}n_x),q(x)]$ predicts occupancy.
+
+\subsection{Training pipeline}
+\label{sec:pipeline}
+
+\begin{algorithm}[t]
+\caption{One training step (per room; batch of 8 rooms).}
+\label{alg:train}
+\small
+\begin{algorithmic}[1]
+\Require 100-frame pool $\mathcal P$, student $\theta$, EMA teacher $\bar\theta$, predictor $q$, frozen $D^*$, $z^*$
+\State $k\gets\mathrm{round}(e^{u})$, $u\sim\mathcal U(0,\log 20)$; $S\gets$ first $k$ of $\mathcal P$ or $k$ random frames (prob.\ $\frac12$ each)
+\State $\rho\gets\mathrm{clip}(0.1\cdot\mathrm{diag},0.6,1.5)$; $X\gets$ 1024 voxels balanced over seen-occ, seen-free, near-hidden-occ, near-hidden-free
+\State $T\gets S$
+\While{$T$ sees $<95\%$ of the asked near-hidden voxels \textbf{and} $|T\setminus S|<32$}
+\State add to $T$ the pool frame that sees the most uncovered asked voxels
+\EndWhile
+\State student on $S$: codes $\hat z,\hat z'$, features $f_S(X)$, occupancy logits at $X$
+\State teacher on $T$ (no gradient): features $\bar f_T(X)$
+\State $\mathcal L\gets\mathcal L_{\text{depth}}+\mathcal L_{\text{occ}}+\mathcal L_{\text{BYOL}}+10\,\mathcal L_{\text{keep}}$; AdamW step on $(\theta,q)$
+\State $\bar\theta\gets\tau\bar\theta+(1-\tau)\theta$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Student frames.}
+For each training item we draw $k$ log-uniformly from $[1,20]$.
+Half the time the student frames $S$ are the first $k$ frames of the room's 100-frame pool (chosen greedily for coverage, \cref{sec:data}); half the time they are a random subset.
+
+\paragraph{Near-hidden questions.}
+We sample 1024 query points, balanced over four groups: seen surface, seen free space, near-hidden surface and near-hidden free space.
+Near-hidden voxels are found with a k-d tree query against the seen surface.
+Free hidden voxels are included, so that ``near and unseen'' never simply means ``occupied''.
+Far-hidden voxels are never asked, because the frames say nothing about them.
+
+\paragraph{Threshold-based teacher views.}
+The teacher frames are $T=S\cup$ a greedy cover of the asked near-hidden voxels.
+At each step we add the pool frame that observes the most still-uncovered asked voxels.
+We stop when 95\% are covered or 32 frames have been added.
+Greedy selection is the standard approximation for set cover~\cite{nemhauser1978submodular,feige1998setcover}.
+For example, in training room 40753679 with $k{=}3$ ($\rho=0.91$\,m), $T$ has 24 of the 100 pool frames and covers 95.5\% of the 3{,}454 near-hidden voxels; the 2{,}013 far-hidden voxels are ignored (\cref{fig:arch}C, \cref{app:byol}).
+The teacher therefore sees what the student lacks nearby, and nothing far away.
+The teacher is not given all 100 frames.
+Over 800 draws on the 200 training rooms, $|T|$ is 34 frames on average (24 for $k\le2$, 47 for $k\ge11$), and the 32-frame cap stops the cover before 95\% in 55\% of draws.
+
+\paragraph{Student, teacher and losses.}
+The student $\theta$ runs on $S$. The teacher is an EMA copy $\bar\theta$ that runs on $T$ without gradient,
+with $\bar\theta\leftarrow\tau\bar\theta+(1-\tau)\theta$ and $\tau$ rising from 0.996 to 1 on a cosine schedule~\cite{grill2020byol}.
+Both read features at the same 1024 points. The loss is
+\begin{equation}
+\mathcal L=\mathcal L_{\text{depth}}+\mathcal L_{\text{occ}}+\mathcal L_{\text{BYOL}}+10\,\mathcal L_{\text{keep}}.
+\end{equation}
+$\mathcal L_{\text{depth}}=\frac12[(1-\cos(\hat z,z^*))+(1-\cos(\hat z',z^*))]$ on patches with valid LiDAR.
+$\mathcal L_{\text{occ}}$ is a binary cross-entropy on the seen and near-hidden questions, each group averaged separately.
+$\mathcal L_{\text{BYOL}}=2-2\cos(q(f_S(x)),\bar f_T(x))$, with a predictor $q$ (MLP $D\to1024\to D$, LayerNorm, GELU~\cite{hendrycks2016gelu}).
+$\mathcal L_{\text{keep}}=\lVert\mathrm{maps}-t\rVert^2/\lVert t\rVert^2$ keeps the seen maps close to DINOv2.
+Why the questions must be near-hidden follows from a standard decomposition.
+
+\begin{proposition}[What the BYOL student can learn]\label{prop:byol}
+Let $a=q(f_S(x))/\lVert q(f_S(x))\rVert$ and $b=\bar f_T(x)/\lVert\bar f_T(x)\rVert$, so $\mathcal L_{\text{BYOL}}=\lVert a-b\rVert^2$. For any student,
+\begin{equation}
+\E\lVert a-b\rVert^2=\E\lVert a-\E[b\mid S,x]\rVert^2+\E\,\mathrm{tr}\,\mathrm{Cov}(b\mid S,x).
+\end{equation}
+\end{proposition}
+\begin{proof}
+Write $a-b=(a-\E[b|S,x])+(\E[b|S,x]-b)$. Since $a$ is a function of $(S,x)$, the cross term has zero conditional mean (tower property), and the second square is the conditional variance.
+\end{proof}
+The first term is the only one the student can reduce. Its optimum is $\E[b\mid S,x]$, the best guess from $S$ of the feature that a model seeing $x$ computes.
+The second term is irreducible noise.
+For a far-hidden $x$, $S$ carries almost no information, so the optimum is close to the room-agnostic mean (hallucination) and the noise term dominates the loss.
+Restricting $x$ to the $\rho$-band keeps questions whose answer depends on $S$.
+The teacher must also see $x$: otherwise $b$ is itself a guess and adds no information. This is what the greedy cover provides.
+The conventional point-map objectives sum only over pixels the given frames see, so hidden space gets no gradient at all.
+
+\paragraph{Why distil a code rather than regress depth.}
+\begin{proposition}[Code distillation bounds the depth loss]\label{prop:code}
+If $D^*$ is $L$-Lipschitz from $\ell_2$ to $\ell_\infty$, then for any target histogram $h$,
+$\mathrm{CE}(h,\mathrm{softmax}D^*(\hat z))\le\mathrm{CE}(h,\mathrm{softmax}D^*(z^*))+2L\lVert\hat z-z^*\rVert$.
+If $\lVert\hat z\rVert=\lVert z^*\rVert=r$, then $\lVert\hat z-z^*\rVert^2=2r^2(1-\cos(\hat z,z^*))$.
+\end{proposition}
+\begin{proof}
+$\log\mathrm{softmax}$ is 2-Lipschitz in $\ell_\infty$: each $|\Delta a_b|$ and $|\Delta\log\sum e^{a}|$ is at most $\lVert\Delta a\rVert_\infty$. Average over $h$. The second part expands the square.
+\end{proof}
+Raising the cosine therefore lowers an upper bound on the depth loss; the slack is the autoencoder's own error (abs-rel 0.018).
+The code is also contextual, because $E^*$ sees neighbouring patches, which a per-patch histogram target cannot express.
+
+\paragraph{Training details.}
+4{,}500 steps, batch 8 rooms, AdamW~\cite{loshchilov2019adamw} (weight decay 0.05), one-cycle learning rate with peak $3\cdot10^{-4}$ and 5\% warm-up~\cite{smith2019superconvergence}, gradient clipping at 1.0, bf16, one RTX 4060 (8\,GB). \cref{alg:train} summarises one step.
+Only training rooms can be loaded: this is asserted before any target is read, and every batch is checked.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% EXPERIMENTS
+\section{Experiments}
+\label{sec:exp}
+
+\subsection{Setup}
+\label{sec:data}
+
+\paragraph{Data.}
+ARKitScenes~\cite{baruch2021arkitscenes} has 5{,}047 3D-detection videos (4{,}496 training, 551 validation) with LiDAR depth, meshes and 3D boxes.
+We use one video per physical space and split by space. One visit that appears in both official splits was moved to validation.
+We train on 200 training rooms and test on 20 held-out validation rooms, plus 15 further validation rooms that were never used during development (``new'').
+Each room has a 100-frame pool chosen greedily for coverage; it sees 97\% of what the full video sees (\cref{app:coverage}).
+Voxels are 10\,cm, labelled surface or free from the mesh, with occlusion-tested visibility per frame.
+\cref{app:data} shows example frames.
+
+\paragraph{Baselines.}
+\emph{Conventional pipeline.} We re-implement VGGT, CUT3R and Point3R with their own designs and losses.
+They get only the $k$ frames, without poses, and each predicts its own cameras. They get no occupancy loss, no teacher and no depth autoencoder.
+Every model uses the same frozen DINOv2-S, width 256, the same 200 rooms and 4{,}500 steps (details in \cref{app:sota}).
+We read their points out with their own cameras (\emph{own}, aligned by one similarity transform) and with the true cameras (\emph{true}; VGGT also gets the true scale).
+\emph{Our pipeline.} The \emph{controlled mixers} are identical to our model in tokens, rays, depth autoencoder, geometry stream, memory, readout, data and losses.
+Only the cross-view mixer differs:
+VGGT-style frame plus global attention, a CUT3R-style persistent state updated view by view, or a Point3R-style 3D pointer memory with a merge per 20\,cm voxel.
+Any gap between them is caused by the mixer alone.
+\emph{Control.} A probe that reads only the position code and the camera layout, with no image features~\cite{hewitt2019control}.
+
+\paragraph{Readout and metrics.}
+Every learned representation is read by the same probe recipe~\cite{alain2016probes,elbanani2024probe3d}.
+The probe is fitted on 64 training rooms, with 16 more for early stopping and for tuning the decision threshold, and is never fitted on test rooms.
+\emph{Protocol A}: the first $k$ pool frames are given. We score all surface and free voxels that no given frame saw.
+\emph{Fill} is the recall of hidden surface, \emph{precision} is TP over all hidden voxels predicted occupied, and we report F1.
+\emph{Protocol B}: $k$ random pool frames, 5 seeds per room. Up to several held-out test frames are drawn at least 2\,s from every given frame and with at least 30\% overlap.
+We score what the test frames see and the given frames did not, with ROC-AUC~\cite{fawcett2006roc}, which needs no threshold.
+Conventional models output points, so they are scored by voxelising their points.
+\emph{Statistics.} We report mean\,$\pm$\,sample std over rooms; in Protocol B a room's value is its mean over seeds.
+Paired tests average, per room, the difference over $k$. We give a bootstrap 95\% CI over rooms~\cite{efron1979bootstrap} and a one-sided sign test~\cite{dixon1946sign}.
+
+\paragraph{Hypotheses and decision rule.}
+\textbf{H1} (Claim 1): for each architecture $b$, the per-room gain $\Delta_b=\text{metric}(\text{our pipeline})-\text{metric}(\text{conventional, true cameras})$ is positive.
+\textbf{H2} (Claim 2): for each controlled mixer $m$, $\Delta_m=\text{metric}(\text{ours})-\text{metric}(m)$ is positive.
+We call an effect \emph{supported} if the bootstrap CI excludes 0, and \emph{robust} if, in addition, the sign test gives $p<0.05$ after a Holm correction over the three architectures or mixers~\cite{holm1979simple}.
+The 15 new rooms were not used during development.
+
+\input{tables/main}
+
+\subsection{Claim 1: our pipeline lifts every architecture}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_claim1.pdf}
+\caption{\textbf{Claim 1.} Left three panels: unseen-surface F1 vs.\ $k$ (Protocol A, 20 test rooms, bands = 95\% bootstrap CI). Each architecture in its conventional pipeline (dotted: own cameras; dashed: true cameras) and in our pipeline (solid).
+Arrows: the paired gain at $k{=}10$. Right: AUC on held-out views (Protocol B); chance is 0.5.}
+\label{fig:claim1}
+\end{figure*}
+
+\cref{tab:main} and \cref{fig:claim1} show the conventional and our pipeline side by side.
+In the conventional pipeline, all three architectures reconstruct what they see. Their precision on hidden voxels is 0.50--0.53 with true cameras.
+But they fill only 10--15\% of the hidden surface at $k{=}10$, so F1 stays at 0.17--0.23.
+With their own cameras it is lower still, because camera errors move the points.
+Their held-out-view AUC is 0.49--0.54, close to chance.
+This is the visible-only objective at work: points no frame sees get no gradient.
+In our pipeline, the same mixing ideas reach F1 0.558--0.565 at $k{=}10$ and fill 0.68--0.69 at the same precision (0.49).
+The paired gain over the conventional pipeline with true cameras at $k{=}10$ is
++0.40 F1 for VGGT (95\% CI [+0.36, +0.43]), +0.33 for CUT3R ([+0.28, +0.38]) and +0.37 for Point3R ([+0.33, +0.41]), in 20 of 20 rooms each.
+On held-out views, our pipeline adds +0.216, +0.194 and +0.210 AUC (20/20 test rooms, and 15/15 new rooms, for each).
+The gain is not a readout effect: every model in our pipeline also beats the position-only control.
+For example, ours vs.\ control in Protocol B: +0.038 AUC (19/20 rooms) and +0.043 on new rooms (14/15).
+At $k{=}1$, however, F1 is close to the control (0.48), which predicts ``occupied near walls''; the image features add value from $k\ge2$.
+\textbf{Verdict on H1: robust for all three architectures and both protocols.} Every room improves, so the sign test gives $p=2^{-20}\approx9.5\cdot10^{-7}$ on the test rooms and $2^{-15}\approx3.1\cdot10^{-5}$ on the new rooms ($\le2.9\cdot10^{-6}$ and $\le9.2\cdot10^{-5}$ after Holm).
+Fill rises by +0.53 to +0.58 at $k{=}10$, while precision moves only from 0.50--0.53 to 0.49.
+Because the comparison uses the conventional models with the \emph{true} cameras, the gain is not caused by poses.
+
+\subsection{Claim 2: our architecture inside our pipeline}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_claim2.pdf}
+\caption{\textbf{Claim 2: same pipeline, only the mixer differs.} (a) Unseen-surface F1 and (b) fill vs.\ $k$ (Protocol A means; per-room tests in \cref{tab:claim2}).
+(c) Threshold-free AUC on the hidden voxels of Protocol A. (d) Mixer time per scene vs.\ $k$ (log--log; RTX 4060, bf16, median of 5).}
+\label{fig:claim2}
+\end{figure*}
+
+\input{tables/claim2}
+
+\cref{fig:claim2} and \cref{tab:claim2} compare the four mixers trained identically.
+Our attention has the highest mean F1 and fill at every $k$ (\cref{tab:fullcurve}).
+In paired tests it recovers more hidden surface than the VGGT mixer (+0.027 fill, CI [+0.007, +0.046]) and the CUT3R mixer (+0.025, [+0.007, +0.044]), in 14/20 rooms each, at equal precision.
+It beats the CUT3R mixer on F1 in 16/20 rooms ($p=0.006$); against the VGGT and Point3R mixers the F1 gain is positive but not significant.
+The AUC on the hidden voxels of Protocol A is higher than the CUT3R (+0.012) and Point3R (+0.012) mixers, but on held-out views (Protocol B) all mixers tie, except a small win over the VGGT mixer on the new rooms (13/15).
+We read this as follows: the geometry prior helps decide \emph{how much} hidden surface to fill near what is seen, but does not change how well the hidden voxels are ranked.
+\textbf{Verdict on H2.} \emph{Robust}: F1 vs.\ the CUT3R mixer (+0.011, CI [+0.004, +0.020], $p=0.006$, Holm 0.018) and held-out AUC vs.\ the VGGT mixer on new rooms (+0.007, $p=0.004$, Holm 0.011).
+\emph{Supported}: fill vs.\ the VGGT and CUT3R mixers (sign test $p=0.058$), and Protocol-A AUC vs.\ the CUT3R and Point3R mixers.
+\emph{Not supported} (CI contains 0): the remaining comparisons (\cref{tab:claim2}). Claim 2 is therefore stated narrowly, for filled hidden surface and cost, not for ranking.
+\textbf{Cost.} Our mixer is linear in $k$: from $k{=}5$ to $100$ its time grows $\times$11, against $\times$56 for global attention.
+At $k{=}100$ it is 1.2$\times$, 1.8$\times$ and 3.8$\times$ faster than the VGGT, CUT3R and Point3R mixers.
+It uses $kG/2m\approx788\times$ fewer attention scores than global attention.
+Below about 70 frames, the fused global attention kernel of the VGGT mixer is faster in wall-clock time.
+Peak memory is at most 0.35\,GB for all mixers at $k{=}100$.
+
+\subsection{Ablation study}
+\label{sec:ablation}
+
+\input{tables/ablation}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_ablation.pdf}
+\caption{\textbf{Ablation} (Protocol A, 20 test rooms): unseen-surface F1 and AUC vs.\ $k$ for the history of the method (\cref{tab:ablation}).}
+\label{fig:ablation}
+\end{figure}
+
+\cref{tab:ablation} and \cref{fig:ablation} follow the history of the method on the same protocol and rooms.
+\textbf{(a) Frozen DINOv2.} With views read independently, frozen features already beat the control (F1 0.544 vs.\ 0.523 at $k{=}10$), but precision is low (0.440).
+\textbf{(b) Initial geometry prior.} Our first model was a streaming slot memory whose slots were assigned by a Gaussian geometry prior on distilled depth keys, trained with an adaptive prefix teacher.
+It is the worst row (F1 0.529, AUC 0.666): the hard, competitive assignment~\cite{locatello2020slot} lost detail, and AP saturates early ($k_{95}=5$) at a low value.
+This is why the prior moved from slot assignment into attention logits.
+\textbf{(c, d) The old BYOL pipeline.} Here the teacher saw all 100 pool frames, BYOL was applied at ray points, and depth was supervised by a histogram KL~\cite{hinton2015distilling} plus a geometry KL.
+The VGGT-style model (c) does not beat frozen DINOv2 on F1 (0.543) or AUC (0.684).
+The two-stream model with memory (d) is the best old-pipeline model (F1 0.559, AUC 0.696).
+\textbf{(e) Supervised KL $\to$ autoencoder distillation.} Replacing the KL by cosine distillation of the frozen autoencoder gives clearly better depth on training rooms (abs-rel 0.153 vs.\ 0.195 at the end of training).
+On test rooms the gap shrinks (0.212 vs.\ 0.213), and downstream scores tie with (d).
+\textbf{(f) Ours.} Adding geometry-prior attention, near-hidden questions and the threshold-based teacher gives the best F1, precision, AUC and full-room AP (0.624 at $k{=}10$), and the best test depth (0.204).
+Paired over rooms, ours beats (a) by +0.016 F1 (CI [+0.003, +0.029]), (b) by +0.032, (c) by +0.025, and (e) by +0.013 F1 and +0.011 AUC (16/20 rooms).
+Against (d) the gain is positive but not significant (+0.005 F1, +0.007 AUC).
+\textbf{Proposal metric $k_{95}$.} Counting what the frames observe needs $k_{95}=70$ frames to reach 95\% of its 100-frame value.
+The learned representations reach it at $k_{95}=14$--$20$ (30 for the VGGT and CUT3R mixers).
+So the \emph{amortized} number of views that matter is much smaller than the geometric one.
+Ours has $k_{95}=20$ because it keeps improving with more frames, not because it starts low (\cref{tab:fullroom}).
+\textbf{Caveats.} Rows (c)--(e) used an earlier trainer (3{,}000 steps, batch 12), so (d)$\to$(f) changes pipeline, mixer and schedule together; \cref{tab:claim2} isolates the mixer. Single-factor loss ablations were not finished and are not reported.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% DISCUSSION
+\section{Discussion}
+\label{sec:discussion}
+
+\textbf{What the data pipeline teaches.}
+The largest effect in this paper comes from \emph{which questions are asked}, not from the architecture.
+A model asked to complete only what is inferable, with a teacher that actually sees the answer, learns completion. A model asked to reconstruct its inputs does not.
+This suggests that 3D foundation models could gain completion ability by changing their data pipeline, without changing their architecture.
+\textbf{Future potential.}
+(i) \emph{Full data.} We used 4.4\% of the ARKitScenes training videos. Near-hidden accuracy is 0.71 on training rooms and 0.63 on test rooms, a gap that more rooms should close.
+The next steps are all of ARKitScenes and ScanNet~\cite{dai2017scannet}.
+(ii) \emph{Scale.} We used a frozen DINOv2-S and width 256. A larger, fine-tuned encoder and the full VGGT-scale heads should raise all rows.
+(iii) \emph{Streaming.} Our attention is local in 3D and linear in $k$, so it fits a view-by-view updated state with fixed cost per frame.
+(iv) \emph{Active view selection.} $k_{95}$ is small for learned representations, so choosing the next frame by expected near-hidden coverage is a natural extension.
+(v) \emph{Adaptive neighbourhoods.} At $k{=}10$, 52\% of patches have no other-view neighbour in their cell; a nearest-neighbour fallback would give every patch context at the same $O(kGm)$ cost.
+
+\section{Limitations}
+\label{sec:limits}
+\begin{itemize}
+\item \textbf{Subset of the data.} 200 training rooms (4.4\%) and 20 + 15 test rooms, because of storage and an 8\,GB GPU. All conclusions are at this scale.
+\item \textbf{Re-implemented baselines.} Faithful designs and losses, but small and trained on our 200 rooms; their numbers are not those of the released checkpoints.
+\item \textbf{Poses.} Our pipeline takes true poses; Claim 1 is therefore stated against the conventional models given true cameras.
+\item \textbf{Claim 2 is modest.} Fill and F1 gains are 1--3 points, significant only against some mixers, and held-out-view AUC is tied. One training seed per model; the tests are over rooms, not seeds.
+\item \textbf{Sparse mixing.} With few frames, about half of the patches have no cross-view neighbour, so for them the attention is the identity.
+\item \textbf{Depth.} The refined depth (after the memory) can be worse than the first depth (abs-rel 0.22 vs.\ 0.12 on one room).
+\end{itemize}
+
+\section{Conclusion}
+Completion of unseen space from a few posed frames is mainly a question of the training data pipeline.
+Asking only inferable near-hidden questions, with a teacher that sees exactly those voxels and depth distilled from a frozen LiDAR autoencoder, turns VGGT-, CUT3R- and Point3R-style models from visible-only reconstructors into completers.
+Inside that pipeline, geometry-prior attention is the most accurate and the most scalable mixer we tested.
+
+\newpage
+
+{\small
+\bibliographystyle{ieeenat_fullname}
+\bibliography{main}
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% APPENDIX
+\clearpage
+\appendix
+\section*{Appendix}
+\addcontentsline{toc}{section}{Appendix}
+\renewcommand{\thesection}{\Alph{section}}
+\setcounter{section}{0}
+
+\section{State-of-the-art architectures}
+\label{app:sota}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/sota/vggt.pdf}\\[2pt]
+{\footnotesize (a) VGGT~\cite{wang2025vggt}: DINO patch tokens plus camera and register tokens; $L$ blocks of alternating frame-wise and global attention; camera head and DPT heads.}\\[6pt]
+\includegraphics[width=0.82\textwidth]{figures/sota/cut3r.pdf}\\[2pt]
+{\footnotesize (b) CUT3R~\cite{wang2025cut3r}: a persistent state; each frame's tokens and the state interact through two decoders (state update and state readout); a raymap can query the state for an unseen view.}\\[6pt]
+\includegraphics[width=0.82\textwidth]{figures/sota/point3r.pdf}\\[2pt]
+{\footnotesize (c) Point3R~\cite{wu2025point3r}: an explicit pointer memory; each pointer has a 3D position and a feature; image tokens interact with pointers, and new pointers are fused into the memory.}
+\caption{\textbf{The three 3D foundation models we compare with}, reproduced from the original papers (arXiv sources) for reference.}
+\label{fig:sota}
+\end{figure*}
+
+\cref{fig:sota} shows the three architectures from their papers.
+\textbf{VGGT}~\cite{wang2025vggt} is a feed-forward transformer. Each frame's DINO tokens get a camera token and register tokens.
+$L$ blocks alternate attention within a frame and global attention over all frames.
+A camera head predicts intrinsics and extrinsics (frame 1 is the world frame), and DPT heads~\cite{ranftl2021dpt} predict depth, point maps and their confidences.
+The loss is a camera Huber loss plus confidence-weighted depth and point-map errors with gradient terms.
+\textbf{CUT3R}~\cite{wang2025cut3r} is a recurrent model. A set of state tokens persists over the stream.
+For each frame, the image tokens and a pose token interact with the state through two intertwined decoders. The updated state replaces the old one.
+Heads predict self-frame and world point maps with confidences, and the camera pose.
+During training, a frame is sometimes replaced by its raymap, which reads the state without updating it.
+\textbf{Point3R}~\cite{wu2025point3r} keeps an explicit memory of pointers, each with a 3D position and a feature.
+Image tokens and pointers interact through a 3D hierarchical rotary position encoding.
+New pointers come from the current frame's point map; a new pointer is merged with the nearest old pointer if it is within a distance threshold, and appended otherwise.
+\textbf{Our re-implementations.} All three use frozen DINOv2-S tokens ($14\times18$ patches) instead of a ViT-L, width 256, outputs at $56\times72$, and the same 200 rooms and 4{,}500 steps.
+CUT3R and Point3R get two trainable frame blocks, since their encoders are trained.
+VGGT's tracking head is dropped, because we have no track labels. Point3R uses its curriculum (5 frames without fusion, then 8 with fusion).
+In the \emph{controlled} mixers, Point3R's 3D RoPE is replaced by the Fourier point code used everywhere else, and its learned merge by a mean merge per 20\,cm voxel after a learned pointer update.
+
+\section{Initial study: pose cross-attention and object counts}
+\label{app:pose}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/pose_xattn_arch.png}\\[2pt]
+{\footnotesize (a) Pose cross-attention encoder. Top: $K$ context frames (DINOv2-B CLS token per view) plus a pose MLP on each camera (xyz and 6D rotation, relative to a frame built from the context cameras) are fused by 8 learned latents and two transformer layers into a scene latent $z\in\R^{8\times768}$.
+Bottom left (training only): target poses query $z$ by cross-attention and predict the CLS tokens of the $16-K$ held-out views (smooth L1). Bottom right: a probe on the \emph{frozen} $z$ predicts per-class object counts (Poisson loss).}\\[6pt]
+\includegraphics[width=\textwidth]{figures/pose_xattn_counts.jpg}\\[2pt]
+{\footnotesize (b) Counting objects from $K$ views (17 classes, 549 ARKitScenes validation scans, same probe and view subsets for every row, mean\,$\pm$\,1 s.d.\ over 3 seeds). Left: count error on present classes (lower is better). Right: exact count correct (higher is better).}
+\caption{\textbf{Our initial study: are camera poses necessary?} A pose-aware encoder trained only to predict unseen views counts objects with half the views of raw DINOv2.}
+\label{fig:pose}
+\end{figure*}
+
+This study came before the completion model and shaped it (\cref{sec:related}).
+\textbf{Setup.} The encoder in \cref{fig:pose}a takes $K\in[2,8]$ posed views of a scan. Its only training signal is to predict, from their poses, the DINOv2 tokens of the other views of the same scan.
+We then freeze it and fit the same attentive counting probe on four representations: its latent $z$, the raw DINOv2 CLS tokens, raw DINOv2 plus a learned pose code, and, as a reference, the same encoder trained directly on counts.
+\textbf{Results} (\cref{fig:pose}b). The encoder's $z$, which never saw a count label, has a lower count error than raw DINOv2 at every $K$. With 4 views it reaches MAE 0.818, about the 0.815 that raw DINOv2 needs 8 views for: the views needed are roughly halved.
+Adding only a learned pose code to raw DINOv2 also lowers the error at every $K$, so knowing where each view was taken is information the image tokens lack.
+Exact-count accuracy shows the same order up to $K{=}8$. A model that always predicts the training mean has MAE 1.18 and exact accuracy 0.19.
+\textbf{Caveats.} The encoder was trained with $K\le8$, so $K{=}16$ is out of distribution, and there the raw tokens catch up on exact counts. The task is counting from global tokens, not occupancy, so it motivates rather than proves the design choices of \cref{sec:method}.
+\textbf{What it justified.} Poses must be an input, so every patch of our model carries its camera ray.
+But a pose only fixes a ray: a global token cannot say \emph{where} on the ray a patch lies, so views are aligned only coarsely.
+Depth along the ray places each patch in 3D. This is why we distil depth from LiDAR and use it in the geometry prior, so that views are fused patch by patch where they meet.
+
+\section{Data: ARKitScenes and the frame pool}
+\label{app:data}
+\label{app:coverage}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figures/coverage_curves.png}
+\caption{\textbf{Voxel coverage vs.\ number of frames} (20 ARKitScenes rooms, 10\,cm voxels), relative to all frames of the video.
+Greedy selection (blue) reaches 95\% with far fewer frames than pose-based farthest-point sampling, uniform or random selection. We use the first 100 greedy frames as each room's pool (97\% coverage).}
+\label{fig:coverage}
+\end{figure}
+
+ARKitScenes~\cite{baruch2021arkitscenes} was captured with an iPad Pro: RGB video, LiDAR depth (with network fill-in), camera trajectories, a mesh per room and 3D boxes of 17 furniture classes.
+\cref{fig:depth_app} and \cref{fig:example_app} show ARKitScenes frames from our test rooms.
+\cref{fig:coverage} justifies the 100-frame pool. Coverage is computed by projecting mesh voxels into frames with a depth-based occlusion test, then running lazy greedy maximum coverage~\cite{nemhauser1978submodular}.
+Greedy coverage saturates fast, so a pool of 100 frames loses only 3\% of what the full video sees, while keeping training affordable.
+The same incidence matrix gives the geometric $O(k)$ curve whose $k_{95}=70$ we compare with the learned $k_{95}$ in \cref{sec:ablation}.
+
+\section{Depth from RGB}
+\label{app:depth}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figures/3_depth.png}
+\caption{\textbf{Depth without a depth sensor at test time.} Two ARKitScenes test frames: input RGB, LiDAR depth (never given to the model), and our patch depth ($14\times18$), decoded by the frozen autoencoder decoder from the distilled code.}
+\label{fig:depth_app}
+\end{figure}
+
+\cref{fig:depth_app} shows the depth our model reads from RGB. The model sees only the image and the poses.
+Over the 20 test rooms, with 10 frames given, its patch-level abs-rel is $0.204\pm0.064$ ($\delta_{1.25}=0.70$).
+For comparison, a per-patch prior computed on training rooms gives 0.433, and the autoencoder itself, which sees LiDAR, gives 0.010.
+The coarse layout (near walls, far openings) is right, and errors concentrate at depth edges and far, thin structures.
+This depth is what places each patch in 3D for the geometry-prior attention, so its uncertainty $\sigma_i$ matters as much as its mean.
+
+\section{The threshold-based teacher on a real room}
+\label{app:byol}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_byol.pdf}
+\caption{\textbf{Near-hidden BYOL on training room 40753679, $k{=}3$.} Left: top-down voxels seen by the 3 student views (teal), near-hidden voxels within $\rho=0.91$\,m that are asked (orange), and far-hidden voxels that are never asked (grey).
+Student cameras in blue; the 21 extra teacher cameras, picked greedily to cover the asked voxels, in purple. Right: the student--teacher flow.}
+\label{fig:byol}
+\end{figure*}
+
+\cref{fig:byol} shows one real training item.
+The 3 student views see one corner of the room.
+The near-hidden set is the band of voxels within $\rho$ of that corner. The greedy cover adds 21 frames that look at exactly that band, and stops at 95.5\% coverage.
+The far end of the room (grey) is never asked: nothing in the three views says what it contains.
+This is the key difference from our old pipeline (rows (c)--(e) in \cref{tab:ablation}), whose teacher saw all 100 frames and whose questions lay along rays through the whole room.
+
+\section{Qualitative results}
+\label{app:qual}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/9_frame_by_frame_48018381.png}
+\caption{\textbf{Test room 48018381 from above as cameras are added} ($k=1,2,3,5,10,20$ from left to right; the same cameras in every row).
+Rows: what the cameras saw; VGGT-1B released checkpoint (zero-shot); the VGGT-style model in the old pipeline (row (c) of \cref{tab:ablation}); the control; ours.
+Bottom: surface covered, unseen surface filled in, and precision.}
+\label{fig:fbf}
+\end{figure*}
+
+\cref{fig:fbf} shows a room frame by frame. It also includes the released VGGT-1B checkpoint run zero-shot, as a reference.
+Like the conventional pipeline, VGGT-1B rebuilds visible surface well, but its unseen-surface fill stays at 2--15\%.
+The control fills a lot from $k{=}1$ but is imprecise (35--39\% of its predicted surface is real); it predicts walls everywhere.
+Ours starts below the control at $k{=}1$, overtakes it from $k{=}5$, and reaches 79\% of the unseen surface at $k{=}20$ with 57\% precision.
+The pink regions (empty space predicted as surface) appear near openings and doors, where the room layout is ambiguous.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/2_example.png}
+\caption{\textbf{A partly seen object.} Top: the 5 given ARKitScenes frames see only 47\% of a shelf (yellow box, drawn through walls).
+Bottom: a frame the models never got (4\,s away), with predicted surface on the object (teal) and missed surface (orange).
+VGGT-1B (zero-shot) covers too little; the control fills the box but also the empty space around it; ours completes the shelf with 72\% local precision.}
+\label{fig:example_app}
+\end{figure*}
+
+\cref{fig:example_app} shows a single object.
+An object counts as \emph{found} if at least 70\% of its surface is predicted and at least 50\% of the nearby predictions are real.
+Ours finds it. VGGT-1B only rebuilds the visible part. The control fills the box but also the space around it, so it fails the precision rule.
+This example was drawn at random among the objects ours found and both others missed, so it illustrates the failure modes rather than the average.
+
+\section{Object-level results}
+\label{app:objects}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/1_hidden_objects.png}
+\caption{\textbf{Finding objects the given frames did not fully see} (20 test rooms, ARKitScenes 3D boxes). Left: with 5 frames, by how much of the object the frames saw. Right: all not-fully-seen objects vs.\ $k$.}
+\label{fig:objects}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/4_completion_vs_noise.png}
+\caption{\textbf{Completion vs.\ noise} for the 69 objects that 5 frames saw only partly (35--70\%). Each dot is an object: share of its surface predicted (y) vs.\ share of nearby predictions that are real (x).
+Right: objects found as the precision rule gets stricter (band = 95\% CI over rooms).}
+\label{fig:noise}
+\end{figure*}
+
+\cref{fig:objects} counts objects. Among objects the frames did not fully see, ours finds 50\%, 61\% and 71\% at $k=5,10,20$.
+The VGGT-style old-pipeline model finds 42--58\%, the control 36--41\%, and VGGT-1B zero-shot 0--12\%.
+For objects not seen at all, the control finds more (35\% vs.\ 26\%). Its ``walls everywhere'' prior sometimes covers unseen furniture by chance.
+For partly seen objects, ours is best (64\%).
+\cref{fig:noise} explains the difference. VGGT-1B is clean but incomplete, the control is complete but noisy, and ours is both complete and cleaner than the control.
+Under stricter precision rules ours stays well above the control (+17 to +30 points) and ties the trained VGGT-style model.
+
+\section{Full tables}
+\label{app:tables}
+
+\input{tables/fullcurve}
+\input{tables/fullroom}
+
+\cref{tab:fullcurve} gives Protocol A at every $k$ with standard deviations.
+It shows that the conventional models improve with $k$ only because more surface becomes visible, while models in our pipeline fill hidden surface from $k{=}1$.
+\cref{tab:fullroom} gives the full-room probe metrics computed over all labelled voxels, seen and unseen, for $k$ up to 100.
+Ours has the best AP from $k{=}5$ on and ties the Point3R mixer for the best IoU on unseen voxels (0.399).
+The fitted $\tau$ is below one frame for all models: AP rises steeply between $k{=}0$ and $k{=}1$ and then slowly, so the single-exponential model of the proposal fits poorly, and $k_{95}$ is the more informative of the two numbers.
+
+\end{document}

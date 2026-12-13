@@ -1,0 +1,6 @@
+[dinov2_depth_distill] loaded weights D:\Data\Sanjeev\NYUCourant\Falll2026\CompVis\CVProject\checkpoints\dinov2_depth_distill\model.pt
+model dinov2_depth_distill: 200 train rooms, 20 test rooms, occupied base rate 0.251, maps 0-d
+probe rooms: 160 fit + 40 validation (all from train)
+  [probe R] step 500/4000  loss 0.4667  val 0.4566 (best 0.4566 @ 500)  (622s)
+  [probe R] step 1000/4000  loss 0.4555  val 0.4492 (best 0.4492 @ 1000)  (1195s)
+  [probe R] step 1500/4000  loss 0.4507  val 0.4544 (best 0.4492 @ 1000)  (1761s)

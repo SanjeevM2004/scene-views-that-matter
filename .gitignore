@@ -1,2 +1,44 @@
 commands.txt
 ProjectProposal.txt
+
+# Claude knowledge files (local only, never commit)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+data/datasets.md
+docs/problem_formulation.md
+docs/ideation.md
+docs/research_proposal.md
+docs/temp_training_code.md
+docs/evaluation_pipeline.md
+docs/references.md
+
+# Downloaded / generated data (never commit)
+data/raw/
+data/processed/
+docs/progress.md
+__pycache__/
+
+# model weights (pretrained downloads + our trained checkpoints), never commit
+checkpoints/
+
+# external code (state-of-the-art baselines), never commit
+third_party/
+docs/
+experiments/DETAILS.md
+
+# trained weights anywhere (too big for GitHub; >100 MB files are rejected)
+*.pt
+*.pth
+*.ckpt
+
+# secrets (none in the repo today; keep any future keys here)
+.env
+.env.*
+
+# downloads and generated archives (regenerable)
+*.zip
+*.tgz
+report/_arxiv/
+report/_kit/
+report/overleaf/

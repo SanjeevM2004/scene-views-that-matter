@@ -1,0 +1,47 @@
+[16:42:54] dinov2_depth_distill trained
+[16:42:54] start distill_eval (attempt 1)
+[16:43:06] dinov2_depth_distill trained
+[16:43:07] start distill_eval (attempt 1)
+[17:10:03] FAILED distill_eval (attempt 1)
+[17:10:04] FAILED distill_eval (attempt 1)
+[17:10:33] start distill_eval (attempt 2)
+[17:10:34] start distill_eval (attempt 2)
+[20:14:09] done distill_eval
+
+== all: k* common (views to reach 90% of the full-scan geometric value) | relative
+  L2   target 0.8977: geo=20|40  dinov2=None|50  vggtmini=None|2  ours=None|2  distill=None|4  vggt=None|10
+  L3   target 0.8971: geo=27|45  dinov2=None|50  vggtmini=None|35  ours=None|14  distill=None|5  vggt=None|20
+  L4   target 0.8906: geo=35|55  dinov2=None|27  vggtmini=None|26  ours=None|21  distill=None|14  vggt=None|20
+  L5   target 0.8831: geo=40|60  dinov2=None|20  vggtmini=None|29  ours=None|25  distill=None|15  vggt=None|20
+  Obj  target 0.9: geo=27|35  dinov2=None|55  vggtmini=None|60  ours=None|55  distill=None|13  vggt=None|20
+  O2   target 0.9: geo=8|12  dinov2=None|8  vggtmini=None|13  ours=None|11  distill=None|2
+  O3   target 0.8175: geo=13|17  dinov2=None|11  vggtmini=None|23  ours=None|12  distill=None|4
+  O4   target 0.8016: geo=12|13  dinov2=None|60  vggtmini=None|30  ours=None|14  distill=None|1
+  O5   target 0.8142: geo=45|65  dinov2=None|75  vggtmini=None|75  ours=None|80  distill=None|35
+saved D:\Data\Sanjeev\NYUCourant\Falll2026\CompVis\CVProject\results\performance\ladder
+[20:14:30] figures (with distill)
+[20:14:30] start dinov2_rec (attempt 1)
+[21:01:21] done dinov2_rec
+[21:01:21] start geostream_rec (attempt 1)
+[22:05:49] done geostream_rec
+
+== all: k* common (views to reach 90% of the full-scan geometric value) | relative
+  L2   target 0.8977: geo=20|40  dinov2=None|50  vggtmini=None|2  ours=None|2  distill=None|4  vggt=None|10
+  L3   target 0.8971: geo=27|45  dinov2=None|50  vggtmini=None|35  ours=None|14  distill=None|5  vggt=None|20
+  L4   target 0.8906: geo=35|55  dinov2=None|27  vggtmini=None|26  ours=None|21  distill=None|14  vggt=None|20
+  L5   target 0.8831: geo=40|60  dinov2=None|20  vggtmini=None|29  ours=None|25  distill=None|15  vggt=None|20
+  Obj  target 0.9: geo=27|35  dinov2=None|55  vggtmini=None|60  ours=None|55  distill=None|13  vggt=None|20
+  O2   target 0.9: geo=8|12  dinov2=None|8  vggtmini=None|13  ours=None|11  distill=None|2
+  O3   target 0.8175: geo=13|17  dinov2=None|11  vggtmini=None|23  ours=None|12  distill=None|4
+  O4   target 0.8016: geo=12|13  dinov2=None|60  vggtmini=None|30  ours=None|14  distill=None|1
+  O5   target 0.8142: geo=45|65  dinov2=None|75  vggtmini=None|75  ours=None|80  distill=None|35
+saved D:\Data\Sanjeev\NYUCourant\Falll2026\CompVis\CVProject\results\performance\ladder
+[22:06:02] figures (with rec)
+[22:06:02] start cut3r (attempt 1)
+[22:07:02] FAILED cut3r (attempt 1)
+[22:07:33] start cut3r (attempt 2)
+[22:08:11] FAILED cut3r (attempt 2)
+[22:08:41] start cut3r (attempt 3)
+[22:09:16] FAILED cut3r (attempt 3)
+[22:09:46] GAVE UP cut3r
+[22:09:46] start vggtmini_rec (attempt 1)
