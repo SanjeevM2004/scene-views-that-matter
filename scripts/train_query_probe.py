@@ -54,14 +54,15 @@ class QueryViews(DeviceViews):
         idx = np.asarray(scan_idx)
         t = lambda a, dt: torch.from_numpy(np.asarray(a)[idx]).to(self.device, dt)  # noqa: E731
         self.counts = t(counts, torch.long)
-        self.cls = t(boxes["cls"], torch.long)
-        self.cent = t(boxes["cent"], torch.float32)
-        self.ivis = t(boxes["ivis"], torch.bool)
+        # NB: DeviceViews already uses self.cls for the DINOv2 CLS features; box labels get other names
+        self.obj_cls = t(boxes["cls"], torch.long)
+        self.obj_cent = t(boxes["cent"], torch.float32)
+        self.obj_vis = t(boxes["ivis"], torch.bool)
 
     def gather(self, rows, views):
         b = super().gather(rows, views)
-        b["counts"], b["cls"], b["cent"] = self.counts[rows], self.cls[rows], self.cent[rows]
-        b["ivis"] = self.ivis[rows[:, None], views]                              # [B, n, M]
+        b["counts"], b["cls"], b["cent"] = self.counts[rows], self.obj_cls[rows], self.obj_cent[rows]
+        b["ivis"] = self.obj_vis[rows[:, None], views]                           # [B, n, M]
         return b
 
 

@@ -74,3 +74,18 @@ def test_query_probe_end_to_end(tmp_path, monkeypatch):
                 assert a["n"] > 0 and np.isfinite(a["mean_err"]) and a["along"] <= a["mean_err"] + 1e-6
             else:
                 assert 0 <= rows[0]["auc_present"] <= 1
+
+
+def test_box_labels_do_not_overwrite_features(tmp_path, monkeypatch):
+    import make_synthetic
+    import train_query_probe as tq
+    from mvfp.data import FeatureStore
+    feats = tmp_path / "feats"
+    monkeypatch.setattr(sys, "argv", ["x", "--out", str(feats), "--n-scans", "20", "--dim", "32"])
+    make_synthetic.main()
+    fake_boxes(feats, np.random.default_rng(1))
+    store = FeatureStore(str(feats))
+    qv = tq.QueryViews(store, np.arange(20), "cpu", np.load(feats / "counts.npy"), dict(np.load(feats / "boxes.npz")))
+    b = qv.gather(torch.tensor([3]), torch.tensor([[0, 31]]))
+    assert torch.allclose(b["feats"][0, 1], torch.from_numpy(np.asarray(store.cls[3, 31], np.float32)), atol=1e-2)
+    assert b["cls"].shape[1] == np.load(feats / "boxes.npz")["cls"].shape[1]
