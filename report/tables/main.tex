@@ -1,0 +1,37 @@
+\begin{table*}[t]
+\centering
+\caption{\textbf{Main results on held-out test rooms.} Mean{\tiny$\pm$std} over rooms. \emph{Protocol A}: greedy first-$k$ frames,
+scored on all surface no given frame saw (20 test rooms; seen surface share at $k{=}1/3/10/20$: 0.14 / 0.32 / 0.60 / 0.77).
+\emph{Protocol B}: $k$ random frames (5 seeds per room), scored on what held-out test frames see and the given frames did not,
+threshold-free ROC-AUC (chance $=0.5$); 20 test rooms and 15 further unseen rooms. Bold: best within our pipeline.
+``own''/``true'': the conventional models are read out with their own predicted cameras or with the true cameras (VGGT: + true scale).
+VGGT with its own cameras needs $k\ge2$. Conventional models output points, not probabilities, so their AUC is computed from a binary prediction.}
+\label{tab:main}
+\setlength{\tabcolsep}{3.2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{ll cccc cc ccc c}
+\toprule
+& & \multicolumn{6}{c}{Protocol A: unseen surface (threshold tuned on validation rooms)} & \multicolumn{4}{c}{Protocol B: held-out views, AUC $\uparrow$} \\
+\cmidrule(lr){3-8} \cmidrule(lr){9-12}
+& & \multicolumn{4}{c}{F1 $\uparrow$} & Fill $\uparrow$ & Prec. $\uparrow$ & \multicolumn{3}{c}{test rooms} & new rooms \\
+\cmidrule(lr){3-6} \cmidrule(lr){9-11}
+Architecture & Cams & $k{=}1$ & $k{=}3$ & $k{=}10$ & $k{=}20$ & $k{=}10$ & $k{=}10$ & $k{=}5$ & $k{=}10$ & $k{=}20$ & $k{=}10$ \\
+\midrule
+\multicolumn{12}{l}{\emph{Conventional pipeline} (each model's own design, losses and training; no poses as input)} \\
+VGGT & own & -- & .019{\tiny$\pm$.029} & .050{\tiny$\pm$.034} & .094{\tiny$\pm$.064} & .029{\tiny$\pm$.022} & .403{\tiny$\pm$.246} & .500{\tiny$\pm$.006} & .504{\tiny$\pm$.008} & .499{\tiny$\pm$.025} & .504{\tiny$\pm$.008} \\
+VGGT & true & .024{\tiny$\pm$.015} & .054{\tiny$\pm$.043} & .165{\tiny$\pm$.086} & .250{\tiny$\pm$.107} & .102{\tiny$\pm$.058} & .503{\tiny$\pm$.170} & .516{\tiny$\pm$.012} & .524{\tiny$\pm$.012} & .529{\tiny$\pm$.022} & .518{\tiny$\pm$.009} \\
+CUT3R & own & .024{\tiny$\pm$.018} & .058{\tiny$\pm$.059} & .175{\tiny$\pm$.116} & .269{\tiny$\pm$.141} & .122{\tiny$\pm$.090} & .381{\tiny$\pm$.169} & .498{\tiny$\pm$.013} & .489{\tiny$\pm$.029} & .501{\tiny$\pm$.047} & .485{\tiny$\pm$.016} \\
+CUT3R & true & .029{\tiny$\pm$.024} & .080{\tiny$\pm$.057} & .226{\tiny$\pm$.126} & .328{\tiny$\pm$.143} & .150{\tiny$\pm$.095} & .527{\tiny$\pm$.164} & .529{\tiny$\pm$.021} & .539{\tiny$\pm$.028} & .560{\tiny$\pm$.046} & .524{\tiny$\pm$.009} \\
+Point3R & own & .013{\tiny$\pm$.017} & .042{\tiny$\pm$.030} & .166{\tiny$\pm$.112} & .228{\tiny$\pm$.133} & .109{\tiny$\pm$.079} & .413{\tiny$\pm$.199} & .491{\tiny$\pm$.020} & .492{\tiny$\pm$.030} & .486{\tiny$\pm$.030} & .481{\tiny$\pm$.020} \\
+Point3R & true & .023{\tiny$\pm$.024} & .068{\tiny$\pm$.066} & .194{\tiny$\pm$.129} & .297{\tiny$\pm$.164} & .127{\tiny$\pm$.095} & .507{\tiny$\pm$.180} & .521{\tiny$\pm$.016} & .533{\tiny$\pm$.026} & .538{\tiny$\pm$.029} & .515{\tiny$\pm$.012} \\
+\midrule
+\multicolumn{12}{l}{\emph{Our pipeline} (same mixer idea; our data pipeline, losses and readout; true poses as input)} \\
+VGGT mixer & true & .482{\tiny$\pm$.054} & .527{\tiny$\pm$.074} & .564{\tiny$\pm$.086} & .561{\tiny$\pm$.108} & .679{\tiny$\pm$.090} & \textbf{.495}{\tiny$\pm$.105} & .744{\tiny$\pm$.062} & \textbf{.753}{\tiny$\pm$.042} & .721{\tiny$\pm$.076} & .726{\tiny$\pm$.057} \\
+CUT3R mixer & true & .471{\tiny$\pm$.056} & .529{\tiny$\pm$.075} & .558{\tiny$\pm$.082} & .557{\tiny$\pm$.106} & .675{\tiny$\pm$.093} & .490{\tiny$\pm$.108} & .739{\tiny$\pm$.056} & .746{\tiny$\pm$.042} & .727{\tiny$\pm$.069} & .731{\tiny$\pm$.054} \\
+Point3R mixer & true & .472{\tiny$\pm$.056} & .523{\tiny$\pm$.068} & .565{\tiny$\pm$.084} & .557{\tiny$\pm$.103} & .688{\tiny$\pm$.076} & .494{\tiny$\pm$.112} & .742{\tiny$\pm$.060} & .748{\tiny$\pm$.047} & \textbf{.733}{\tiny$\pm$.072} & \textbf{.732}{\tiny$\pm$.049} \\
+\textbf{Ours} & true & \textbf{.483}{\tiny$\pm$.057} & \textbf{.537}{\tiny$\pm$.072} & \textbf{.566}{\tiny$\pm$.079} & \textbf{.567}{\tiny$\pm$.103} & \textbf{.693}{\tiny$\pm$.083} & .492{\tiny$\pm$.102} & \textbf{.746}{\tiny$\pm$.060} & .748{\tiny$\pm$.052} & .730{\tiny$\pm$.080} & .729{\tiny$\pm$.054} \\
+\midrule
+Position-only control & true & .481{\tiny$\pm$.048} & .508{\tiny$\pm$.055} & .523{\tiny$\pm$.078} & .505{\tiny$\pm$.108} & .682{\tiny$\pm$.097} & .450{\tiny$\pm$.132} & .706{\tiny$\pm$.054} & .706{\tiny$\pm$.047} & .696{\tiny$\pm$.075} & .689{\tiny$\pm$.051} \\
+\bottomrule
+\end{tabular}}
+\end{table*}

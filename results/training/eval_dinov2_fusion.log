@@ -1,0 +1,48 @@
+[dinov2_fusion] loaded weights D:\Data\Sanjeev\NYUCourant\Falll2026\CompVis\CVProject\results\training\dinov2_fusion\model.pt
+model dinov2_fusion: 80 train rooms, 20 test rooms, occupied base rate 0.255, maps 384-d
+  [probe R] step 500/4000  loss 0.4866  (26s)
+  [probe R] step 1000/4000  loss 0.4675  (51s)
+  [probe R] step 1500/4000  loss 0.4500  (76s)
+  [probe R] step 2000/4000  loss 0.4397  (100s)
+  [probe R] step 2500/4000  loss 0.4361  (124s)
+  [probe R] step 3000/4000  loss 0.4230  (150s)
+  [probe R] step 3500/4000  loss 0.4205  (175s)
+  [probe R] step 4000/4000  loss 0.4186  (199s)
+  [probe B] step 500/4000  loss 0.5305  (5s)
+  [probe B] step 1000/4000  loss 0.5320  (10s)
+  [probe B] step 1500/4000  loss 0.5296  (15s)
+  [probe B] step 2000/4000  loss 0.5319  (20s)
+  [probe B] step 2500/4000  loss 0.5364  (25s)
+  [probe B] step 3000/4000  loss 0.5303  (30s)
+  [probe B] step 3500/4000  loss 0.5317  (35s)
+  [probe B] step 4000/4000  loss 0.5314  (40s)
+  eval [1/20] 42446535  (11s)
+  eval [2/20] 42898521  (33s)
+  eval [3/20] 42899714  (91s)
+  eval [4/20] 44358436  (103s)
+  eval [5/20] 44358505  (158s)
+  eval [6/20] 47204559  (169s)
+  eval [7/20] 47331311  (197s)
+  eval [8/20] 47331333  (232s)
+  eval [9/20] 47332000  (248s)
+  eval [10/20] 47333925  (254s)
+  eval [11/20] 47333931  (273s)
+  eval [12/20] 47333937  (308s)
+  eval [13/20] 47334110  (327s)
+  eval [14/20] 47334240  (344s)
+  eval [15/20] 47430034  (376s)
+  eval [16/20] 47895341  (410s)
+  eval [17/20] 48018381  (441s)
+  eval [18/20] 48018387  (449s)
+  eval [19/20] 48018956  (492s)
+  eval [20/20] 48018962  (505s)
+
+   k     O_iou  O_unseen     R_iou  R_unseen     B_iou  B_unseen
+   1     0.143     0.000     0.219     0.207     0.164     0.171
+   5     0.427     0.000     0.294     0.276     0.183     0.188
+  10     0.596     0.000     0.321     0.307     0.191     0.191
+  20     0.768     0.000     0.345     0.338     0.177     0.185
+  50     0.936     0.000     0.360     0.335     0.178     0.164
+ 100     1.000     0.000     0.361       nan     0.177       nan
+geometric k95 = 56
+saved D:\Data\Sanjeev\NYUCourant\Falll2026\CompVis\CVProject\results\performance\dinov2_fusion

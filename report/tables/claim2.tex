@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\caption{\textbf{Claim 2: ours vs.\ each mixer inside the same pipeline} (only the cross-view mixer differs).
+Per room, ours $-$ mixer averaged over $k$; mean, bootstrap 95\% CI over rooms, rooms won.
+Bold: CI excludes 0. Bottom: mixer time per scene (mixer vs.\ ours; RTX 4060, bf16).}
+\label{tab:claim2}
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{l ccc}
+\toprule
+ours $-$ & VGGT mixer & CUT3R mixer & Point3R mixer \\
+\midrule
+F1 (A) & +.006 {\tiny[-.003, +.015]} 12/20 & \textbf{+.011} {\tiny[+.004, +.020]} 16/20 & +.009 {\tiny[-.001, +.020]} 14/20 \\
+Fill (A) & \textbf{+.027} {\tiny[+.007, +.046]} 14/20 & \textbf{+.025} {\tiny[+.007, +.044]} 14/20 & +.012 {\tiny[-.007, +.033]} 10/20 \\
+Prec. (A) & -.004 {\tiny[-.015, +.007]} 7/20 & +.003 {\tiny[-.008, +.014]} 11/20 & +.006 {\tiny[-.006, +.019]} 10/20 \\
+AUC (A) & +.007 {\tiny[-.002, +.017]} 12/20 & \textbf{+.012} {\tiny[+.004, +.020]} 13/20 & \textbf{+.012} {\tiny[+.003, +.021]} 15/20 \\
+AUC (B, test) & +.002 {\tiny[-.005, +.009]} 9/20 & +.004 {\tiny[-.002, +.010]} 11/20 & +.000 {\tiny[-.006, +.006]} 10/20 \\
+AUC (B, new) & \textbf{+.007} {\tiny[+.003, +.012]} 13/15 & +.000 {\tiny[-.005, +.005]} 6/15 & +.003 {\tiny[-.006, +.012]} 9/15 \\
+\midrule
+Time, $k{=}10$ (ms) & \textbf{2.1} vs. 10.7 & 13.1 vs. \textbf{10.7} & 27.5 vs. \textbf{10.7} \\
+Time, $k{=}40$ (ms) & \textbf{14.3} vs. 25.4 & 53.1 vs. \textbf{25.4} & 110.9 vs. \textbf{25.4} \\
+Time, $k{=}100$ (ms) & 83.4 vs. \textbf{71.0} & 131.0 vs. \textbf{71.0} & 269.9 vs. \textbf{71.0} \\
+\bottomrule
+\end{tabular}}
+\end{table}
