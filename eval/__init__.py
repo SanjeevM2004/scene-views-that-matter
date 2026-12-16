@@ -1,6 +1,6 @@
-"""Evaluation (and, later, training) of scene models. Model-agnostic: works with any models.SceneModel.
+"""Training and model-agnostic evaluation of scene models (any models.SceneModel). See eval/README.md.
 
-  probe     the occupancy probe (common readout) and how it is fitted
-  evaluate  the common evaluation pipeline: O(k) vs. R(k) for k = 0..100, metrics + plot
-  compare   overlay several evaluated models on one figure
+  probe     the fixed readout and occupancy probe shared by every model
+  evaluate  full-room evaluation for k = 1..100 views: model R(k), control B(k), oracle G(k), counting O(k)
+  train_*   training scripts (train_fuse = ours + controlled mixers; train_faithful = conventional baselines)
 """

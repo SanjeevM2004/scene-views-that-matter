@@ -1,6 +1,6 @@
 """PAPER-FAITHFUL re-implementations of VGGT, CUT3R and Point3R, trained on our rooms with THEIR losses.
 
-Unlike models/vggt_mini.py and models/sota_mini.py (their attention, OUR losses), these follow each paper's
+Unlike models/vggt_mini.py and models/mixers.py (their attention, OUR losses), these follow each paper's
 design and training objective. None of our ideas are used: no occupancy loss, no BYOL/EMA teacher, no
 100-view teacher, no depth autoencoder, no scene-memory query, and NO camera poses as input. Input = the k
 given frames only (frozen DINOv2-S tokens, 14 x 18 patches); every model predicts its own cameras.

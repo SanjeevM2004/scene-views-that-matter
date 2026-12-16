@@ -14,7 +14,7 @@ Answer at a 3D point x (query): geometry = grid evidence at x (trilinear); memor
   output [feature (384), geo (4), occupancy logit (1)]. No per-view maps are stored.
 
 Inputs: frozen DINOv2 tokens + camera poses/intrinsics of each view. Never depth, labels or meshes at test time.
-Training: eval/train_stream.py (student streams 1..20 views, EMA teacher streams 100).
+Kept as the base of models/depth_attention.py (ablation row b); its own trainer was an early experiment.
 """
 from __future__ import annotations
 

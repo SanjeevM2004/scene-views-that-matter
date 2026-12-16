@@ -12,6 +12,8 @@ Sensor depth of the test room is drawn as a reference only (the model never gets
 training rooms).
 
   python experiments/depth_arch_figure.py      ->  experiments/plots/main/depth_architecture.{png,pdf}
+  (an auto-drawn draft; the paper uses the redrawn report/figures/architecture.png. The data cache it writes,
+   results/fair_eval/depth_arch_<room>.npz, feeds experiments/paper_figures.py.)
   (data cached in results/fair_eval/depth_arch_<room>.npz; --refresh recomputes, CPU)
 """
 from __future__ import annotations

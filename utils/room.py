@@ -74,3 +74,8 @@ class Room:
             parts = [idx[ptr[i]:ptr[i + 1]] for i in S]
             return np.bincount(np.concatenate(parts), minlength=n) if parts else np.zeros(n, np.int64)
         return count(self.occ_vis, len(self.occ)), count(self.free_vis, len(self.free))
+
+
+def room_views(v: dict, b: int, k: int) -> Views:
+    """The first k views of room b of a collated training batch (dict of R, C, intr tensors)."""
+    return Views(None, v["R"][b, :k], v["C"][b, :k], v["intr"][b, :k], np.arange(k))

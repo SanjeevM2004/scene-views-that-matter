@@ -34,12 +34,12 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from eval.train_byol import room_views  # noqa: E402
 from models import get_model  # noqa: E402
 from utils.dataset import RoomDataset, collate_rooms, complete_packs, few_and_all, split_packs  # noqa: E402
 from utils.depth import BINS  # noqa: E402
 from utils.losses import keep_loss  # noqa: E402
 from utils.paths import CHECKPOINTS, PACKS  # noqa: E402
+from utils.room import room_views  # noqa: E402
 from utils.gpu import limit_gpu  # noqa: E402
 from utils.rays import sample_ray_points  # noqa: E402
 

@@ -13,7 +13,7 @@ evaluated exactly like every other model. Inputs: tokens + camera poses/intrinsi
   room embedding z = MLP(mean of the output maps), L2-normalised     (used only by the training loss)
                      dinov2_fusion_nohead: z = mean of the output maps, no MLP
 
-Training (eval/train.py, self-supervised, train rooms only):
+Training (early experiment, trainer removed; this file is kept for the shared Attention / Block layers):
   InfoNCE   z(few views of room r) <-> z(all 100 views of room r) positive; other rooms negative
   keep      the 100-view maps must stay close to the original DINOv2 tokens (relative squared change)
 

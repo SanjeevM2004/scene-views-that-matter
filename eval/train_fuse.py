@@ -49,19 +49,16 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from eval.train_byol import room_views  # noqa: E402
 from models import get_model  # noqa: E402
 from utils.dataset import complete_packs, split_packs  # noqa: E402
 from utils.hidden_targets import NearHiddenDataset, collate_near_hidden  # noqa: E402
 from utils.depth import BINS  # noqa: E402
 from utils.losses import keep_loss  # noqa: E402
 from utils.paths import CHECKPOINTS, PACKS  # noqa: E402
+from utils.room import room_views  # noqa: E402
 from utils.gpu import limit_gpu  # noqa: E402
 from utils.rays import sample_ray_points  # noqa: E402
 
-# loss switches of the ablations (models/ablations.py); applied on top of the command-line values
-ABLATION = {"abl_nobyol": dict(w_byol=0.0), "abl_nohidden": dict(w_hidden=0.0), "abl_nodepth": dict(w_depth=0.0),
-            "abl_nokeep": dict(lam=0.0)}
 KEYS = ("depth", "absrel", "occ_seen", "occ_hidden", "acc_hidden", "byol", "keep")
 
 
@@ -123,9 +120,6 @@ def main() -> int:
     p.add_argument("--resume", action="store_true")
     p.add_argument("--max_minutes", type=float, default=None, help="save partial and exit after this long")
     args = p.parse_args()
-    for key, v in ABLATION.get(args.model, {}).items():
-        setattr(args, key, v)
-        print(f"ablation {args.model}: {key} = {v}", flush=True)
 
     warnings.filterwarnings("ignore")
     limit_gpu(args.gpu_frac)

@@ -6,7 +6,8 @@
 Slides: 1 task + system (pipeline vs. architecture) + math; 2 claim 1: our pipeline lifts VGGT / CUT3R / Point3R;
 3 claim 2: inside the pipeline, our attention vs. theirs (accuracy + cost).
 
-  python experiments/make_slides.py   ->  presentation_3slides_v4.pdf (project root)
+  python experiments/make_slides.py   ->  slides/presentation_claims.pdf (earlier 3-slide deck; also a
+                                         library of map-drawing helpers used by paper_figures.py)
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ import numpy as np  # noqa: E402
 
 from fair_eval import boot_ci, load_rows, paired, per_room  # noqa: E402
 
-OUT = ROOT / "presentation_3slides_final.pdf"
+OUT = ROOT / "slides" / "presentation_claims.pdf"
 RES = ROOT / "results" / "fair_eval"
 ROOM = "48018381"
 GRID_KS = (2, 5, 20)
@@ -146,13 +147,13 @@ def map_legend(fig, x, y, ncol=3, fs=8):
 
 # ------------------------------------------------------------------ slide 1
 def slide1(pdf, d):
-    """The architecture: the final figure (experiments/plots/main/depth_architecture_final_version.png), as large
+    """The architecture: the final figure (report/figures/architecture.png), as large
     as the slide allows below the title."""
     from PIL import Image
     fig = slide("THE TASK  ·  OUR SYSTEM", "Predict the 3D space that no camera saw",
                 "Input: k RGB frames + camera poses.   Output: occupancy p(x) at any 3D point x.   "
                 "Scored only on space the k frames never observed.", 1, C["ours"])
-    img = np.asarray(Image.open(ROOT / "experiments" / "plots" / "main" / "depth_architecture_final_version.png")
+    img = np.asarray(Image.open(ROOT / "report" / "figures" / "architecture.png")
                      .convert("RGB"))
     y0, y1 = 0.045, 0.822
     h = y1 - y0

@@ -1,0 +1,15 @@
+# Python 3.10+ (developed on 3.13, Windows 11, one RTX 4060 8 GB, CUDA 12.6)
+# Install PyTorch first for your CUDA version: https://pytorch.org/get-started/locally/
+torch>=2.4
+numpy>=1.26,<2
+scipy>=1.11
+pandas>=2.0
+matplotlib>=3.8
+pillow>=10.0
+opencv-python>=4.8
+scikit-learn>=1.3
+safetensors>=0.4
+huggingface_hub>=0.23
+pymupdf>=1.24          # only for the slide decks (experiments/make_slides*.py)
+# Only for the zero-shot VGGT-1B reference (eval/sota_vggt.py, experiments/fair_eval.py --phase vggt):
+# pip install git+https://github.com/facebookresearch/vggt

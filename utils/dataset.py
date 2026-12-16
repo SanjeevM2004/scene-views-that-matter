@@ -9,7 +9,7 @@ Every image has an id  image_id = "<video_id>/<frame file name>"  (e.g. "4075367
 so any token, view or prediction can be traced back to the exact frame it came from.
 
 What is ground truth and who may use it
-  model training (eval/train.py)   tokens, cameras, image ids, space_group.   NO labels (self-supervised).
+  model training (eval/train_*.py) tokens, cameras, image ids, space_group.   NO labels (self-supervised).
   probe fitting  (eval/probe.py)   + labels X, y of TRAIN rooms only.
   testing        (eval/evaluate.py) + labels and visibility of TEST rooms, for scoring only.
   Ground truth = X (labelled voxel centres), y (1 occupied / 0 free), and per frame which voxels it sees.

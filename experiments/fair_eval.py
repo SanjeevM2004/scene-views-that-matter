@@ -327,9 +327,7 @@ def phase_points(group, which=("vggt_f", "cut3r_f", "point3r_f", "vggt_ft", "cut
 
 # ------------------------------------------------------------------ add probe-read neural models to existing rows
 # method key -> registered model name; each is read by its own probe (results/performance/<name>/probe_R.pt)
-NEURAL = {"mix_vggt": "dinov2_mix_vggt", "mix_cut3r": "dinov2_mix_cut3r", "mix_point3r": "dinov2_mix_point3r",
-          **{a: a for a in ("abl_full", "abl_nohidden", "abl_nobyol", "abl_nodepth", "abl_noprior", "abl_nomix",
-                            "abl_nokeep")}}
+NEURAL = {"mix_vggt": "dinov2_mix_vggt", "mix_cut3r": "dinov2_mix_cut3r", "mix_point3r": "dinov2_mix_point3r"}
 
 
 def phase_neural(group, which):

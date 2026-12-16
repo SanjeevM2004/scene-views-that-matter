@@ -13,7 +13,7 @@
   FUSION   f(x) = seen(x) + g(x) * unseen(x),  g = sigmoid(MLP(view count at x, unseen code))
            where views see x the seen stream dominates; where none do, f(x) = g * unseen(x)
 
-Training (eval/train_byol.py, BYOL, no labels): student = this model on 1..20 views, teacher = EMA copy on
+Training (old BYOL trainer, now superseded by eval/train_geo.py; kept as the base of models/geo_stream.py): student = this model on 1..20 views, teacher = EMA copy on
 all 100 views; at random 3D points on the teacher's camera rays the student's f(x) must predict the
 teacher's f(x). Points the student's views do not cover = "not in the k views, but in the 100 views".
 

@@ -1,12 +1,11 @@
 """3-slide presentation: The problem / Our approach / Results (16:9 PDF). Plots and architectures first, few words.
 
-  1 Problem   task + initial pose study (team images in experiments/plots/main/:
-              Pose_Cross_Attn_Architecture.png + _results.jpeg)
-  2 Approach  final architecture (experiments/plots/main/depth_architecture_final_version.png)
+  1 Problem   task + initial pose study (report/figures/pose_xattn_arch.png + pose_xattn_counts.jpg)
+  2 Approach  final architecture (report/figures/architecture.png)
   3 Results   Claim 1 and Claim 2 (paper vector figures report/figures/fig_claim{1,2}.pdf, made by
               experiments/paper_figures.py); numbers in the bullets from results/paper/stats.json
 
-  python experiments/make_slides_par.py  ->  presentation_3slides_problem_approach_results_v5.pdf (project root)
+  python experiments/make_slides_par.py  ->  slides/presentation.pdf
 """
 from __future__ import annotations
 
@@ -29,7 +28,7 @@ from PIL import Image  # noqa: E402
 
 import make_slides as M  # noqa: E402
 
-OUT = ROOT / "presentation_3slides_problem_approach_results_v5.pdf"
+OUT = ROOT / "slides" / "presentation.pdf"
 MAIN = ROOT / "experiments" / "plots" / "main"
 FIGS = ROOT / "report" / "figures"
 W, H, INK, SOFT, C = M.W, M.H, M.INK, M.SOFT, M.C
@@ -77,9 +76,9 @@ def slide_problem(pdf):
             ["4 posed views ≈ 8 raw\n   DINOv2 views (MAE 0.818\n   vs. 0.815)",
              "pose code alone lowers\n   the error at every K"], C["ours"], C["arch_bg"])
     xr = 0.245
-    arch = Image.open(MAIN / "Pose_Cross_Attn_Architecture.png")
+    arch = Image.open(FIGS / "pose_xattn_arch.png")
     arch = arch.crop((0, 0, arch.size[0], int(arch.size[1] * 0.915)))
-    res = Image.open(MAIN / "Pose_Cross_Attn_Architecture_results.jpeg").crop((0, 98, 1600, 668))
+    res = Image.open(FIGS / "pose_xattn_counts.jpg").crop((0, 98, 1600, 668))
     wr = 0.975 - xr
     # both images stacked must fit between TOP and the footer
     hsum = lambda w: w * (W / H) * (arch.size[1] / arch.size[0] + res.size[1] / res.size[0])
@@ -98,7 +97,7 @@ def slide_approach(pdf):
     fig = M.slide("OUR APPROACH", "Poses matter, so the student gets cameras and distilled depth",
                   "Pose + intrinsics → a camera ray per patch     ·     LiDAR depth distilled → each patch placed in 3D",
                   2, C["ours"])
-    img = Image.open(MAIN / "depth_architecture_final_version.png")
+    img = Image.open(FIGS / "architecture.png")
     h = 0.815 - 0.04
     w = min(width_for(img, h), 0.95)
     put(fig, img, (1 - w) / 2, 0.815, w)
