@@ -83,6 +83,7 @@ and lets patches of different views attend to each other when they may be the sa
 We train it with questions that can be inferred from the given frames, and a teacher that sees the answers.
 On held-out ARKitScenes rooms, this training pipeline lifts the VGGT, CUT3R and Point3R architectures from 0.17--0.23 to 0.56 F1 on unseen surface, in every room.
 Inside the pipeline, our attention recovers more hidden surface than the VGGT and CUT3R mixers, at a cost linear in $k$.
+\par\noindent\textbf{Agent Track}\enspace\textbar\enspace Research Project\par\noindent
 Code: \url{https://github.com/SanjeevM2004/scene-views-that-matter.git}
 \end{abstract}
 
@@ -715,7 +716,7 @@ The fitted $\tau$ is below one frame for all models: AP rises steeply from $k{=}
 \label{app:contributions}
 
 \begin{itemize}[leftmargin=*,nosep]
-\item \textbf{All four members} planned the experiments, co-wrote the report, prepared the slides, rehearsed the presentation and gave the demo.
+\item \textbf{All four members} contributed to defining the research questions, planning experiments, interpreting results, writing the report, preparing the slides and delivering the presentation and demo.
 \end{itemize}
 
 \noindent\textbf{Sanjeev M}
@@ -731,6 +732,7 @@ The fitted $\tau$ is below one frame for all models: AP rises steeply from $k{=}
 \item Trained the pose cross-attention encoder to predict DINOv2 features for unseen views.
 \item Corrected the visibility labels and tested counting, localisation and visibility across three seeds.
 \item Evaluated a separate held-out depth probe using frozen image features and camera rays.
+\item Helped design controls to isolate the effects of camera poses and learned features.
 \end{itemize}
 
 \noindent\textbf{Sharanya GS}
@@ -738,6 +740,7 @@ The fitted $\tau$ is below one frame for all models: AP rises steeply from $k{=}
 \item Tested how the question affects frame selection and feature aggregation for 3D question answering.
 \item Compared selection methods by geometric coverage and redundancy across views.
 \item Implemented per-question view budgets and stopping rules based on agreement, confidence and coverage.
+\item Helped distinguish gains from increased view coverage and better scene representations.
 \end{itemize}
 
 \noindent\textbf{Ashish R}
@@ -745,6 +748,7 @@ The fitted $\tau$ is below one frame for all models: AP rises steeply from $k{=}
 \item Built a temporal predictor to reconstruct features for 16 video frames from a sparse subset.
 \item Integrated CLIP-based frame selection with the sparse video pipeline.
 \item Helped design the training objective around predicting content visible only in withheld frames.
+\item Helped design how additional views guide student training through the teacher model.
 \end{itemize}
 
 \end{document}
