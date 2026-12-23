@@ -105,7 +105,23 @@ The saved `.pt` checkpoint contains the temporal predictor and, when enabled, th
 
 ## Limitations
 
-- No validation metric, checkpoint selection, downstream probes, or distributed training yet.
+- `train.py` has no validation metric or checkpoint selection. The HMDB51 experiment below uses `train_cached.py` and `probe.py` instead.
+- The CLIP + WFS-SB selector (`make_wfs_indices.py`) is implemented but not evaluated. The HMDB51 experiment uses uniform frame selection.
 - This model predicts per-frame DINOv2 CLS tokens, **not** full spatial patch tokens or V-JEPA tubelet tokens.
 - WFS is query-conditioned; choose queries at inference time if using this selector.
 - Exact absent events cannot necessarily be recovered from K frames. Evaluate downstream faithfulness separately from matching teacher latents.
+
+## HMDB51 experiment: does the predictor help downstream?
+
+Frozen DINOv2-base CLS features, 4 of 16 frames observed, HMDB51 split 1 (3,570 train / 1,530 test clips), three probe seeds. The clips come from the Hugging Face dataset `Serrelab/hmdb51`.
+
+```bash
+python cache_features.py --videos <hmdb51 clips> --splits <hmdb51 split files>
+python train_cached.py --mask uniform
+python train_cached.py --mask random
+python train_cached.py --mask random --residual
+python train_cached.py --mask random --residual --pool nontest
+python probe.py
+```
+
+**Result: no measurable gain.** With all labels, 16 real frames reach 66.6% top-1, the 4 observed frames 64.7%, and the predictor variants 63.7-64.1%. With 10% of labels the predictors are within noise of the 4-frame baseline. The student backbone is the frozen teacher, so the predicted tokens are a function of the 4 observed ones and add no new information. Full tables: [results/predictor_test.md](results/predictor_test.md).
