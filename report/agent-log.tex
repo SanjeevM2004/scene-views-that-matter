@@ -8,6 +8,8 @@
 \section{AGENT LOG}
 \label{sec:agent-log}
 
+\begingroup
+\linespread{0.96}\selectfont
 \subsection*{1. Tooling and division of work}
 
 All four of us helped frame the research question. For scene completion we used
@@ -185,6 +187,10 @@ Bugs it introduced:
 \item \emph{A hidden unfairness.} The oracle and the model were not scored the
   same way, so we added the position-only control $B(k)$ and the oracle-feature
   ceiling $G(k)$, both with the same probe recipe.
+\item \emph{Separating pose from representation quality.} The encoder had access
+  to camera poses while the raw baseline did not. We introduced pose-aware and
+  randomly initialised controls to determine how much of the improvement came
+  from learning rather than additional inputs.
 \item \emph{An impossible training target.} With 10 views of the hall, the
   100-view teacher may describe a bathroom the student cannot know about. We
   saw this and designed the near-hidden question set and the threshold-based
@@ -212,6 +218,9 @@ and draw the encoder diagram.
 \item \emph{Controls and ceilings.} Every model is read by the same probe, with
   the position-only control $B(k)$ below and the oracle-feature ceiling $G(k)$
   above. We report $(R{-}B)/(G{-}B)$, so position alone earns no credit.
+\item \emph{Geometric consistency and evaluation fairness.} We visually inspected
+  projected object boxes, validated camera rotations through depth reprojection
+  and compared predictions on identical target cells across view budgets.
 \item \emph{Two protocols.} Protocol~A uses the first $k$ frames. Protocol~B
   uses random frames and scores held-out views. We also test on 15 new homes
   never used in training.
@@ -241,3 +250,4 @@ error confidently;
 What worked against these was asking ``is this fair, and how do you know?''
 after every result, requiring every claim to point to a file or a number, and
 keeping the full pre-clean-up history on a separate archive branch.
+\par\endgroup
