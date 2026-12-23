@@ -27,32 +27,30 @@ def list_videos(root: str, max_videos: int = 0):
 
 
 def decode_16(path: Path):
+    # Sequential decode: CAP_PROP_FRAME_COUNT overestimates for many AVIs (e.g. HMDB51)
+    # and seeking is inexact, so space the 16 samples over frames that actually decode.
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise RuntimeError(f"Could not open {path}")
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    if total <= 0:
-        cap.release()
-        raise RuntimeError(f"Unknown frame count for {path}")
-    src_indices = np.linspace(0, total - 1, 16).round().astype(int).tolist()
-    images = []
+    frames = []
     try:
-        for index in src_indices:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, index)
+        while True:
             ok, frame = cap.read()
             if not ok:
-                raise RuntimeError(f"Could not decode frame {index} of {path}")
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            images.append(Image.fromarray(rgb))
+                break
+            frames.append(frame)
     finally:
         cap.release()
-    return images
+    if len(frames) < 16:
+        raise RuntimeError(f"Only {len(frames)} decodable frames in {path}")
+    src_indices = np.linspace(0, len(frames) - 1, 16).round().astype(int).tolist()
+    return [Image.fromarray(cv2.cvtColor(frames[i], cv2.COLOR_BGR2RGB)) for i in src_indices]
 
 
-def uniform_indices(k):
-    if not (1 <= k <= 16):
-        raise ValueError("K must be between 1 and 16")
-    return np.linspace(0, 15, k).round().astype(int).tolist()
+def uniform_indices(k, t=16):
+    if not (1 <= k <= t):
+        raise ValueError(f"K must be between 1 and {t}")
+    return np.linspace(0, t - 1, k).round().astype(int).tolist()
 
 
 class VideoDataset(Dataset):
