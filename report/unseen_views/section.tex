@@ -1,0 +1,76 @@
+% main.tex needs: \usepackage{pgfplots}\pgfplotsset{compat=1.17}\usepgfplotslibrary{groupplots}\input{unseen_views/uv_style}
+\section{A first step: combining views through pose}
+\label{sec:unseen}
+
+\begin{figure*}[t]
+\centering
+\input{unseen_views/uv_method}\vspace{-8pt}
+\caption{\textbf{Combining views through pose, by predicting unseen views.}
+(a) An ARKitScenes validation room from above, drawn to scale from its 3D boxes and camera trajectory. The three given views (blue) do not contain the shelf; a held-out view (orange) does.
+(b) The encoder compresses $k$ posed views into eight latents $z$. Its only training signal is to predict the DINOv2 feature of held-out views of the same room from their camera poses.
+It is then frozen, and small probes read object counts, object locations and new-view visibility from $z$.}
+\label{fig:uvmethod}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\input{unseen_views/uv_results}\vspace{-8pt}
+\caption{\textbf{What the frozen scene code knows about objects} (549 validation scans, three seeds).
+(a) Counting. (b) 3D object location. (c) Reduction in location error relative to raw DINOv2 + pose, for objects inside at least one given view and objects inside none. (d) Visibility from a new camera.
+Error bars: $\pm1$ s.d.\ over seeds in (a), (b) and (d), range over seeds in (c).
+Shaded: $k{=}16$ lies outside the encoder's training range ($k\le8$).}
+\label{fig:uvresults}
+\end{figure*}
+
+Before building a full completion model, we test its basic premise in a small setting.
+A full model has many parts, and if it worked we would not know why. Here there is one part to test:
+can views be combined using only their poses, and does asking about unseen views teach a model about unseen space?
+Sparse views share little: over 100 validation scans, 84.5\% of the valid depth pixels of a held-out view show surface that four given views did not observe.
+
+\paragraph{Model.}
+Each of the $k$ given frames becomes one frozen DINOv2-B class token~\cite{oquab2024dinov2}, plus an MLP code of its camera pose (position and 6D rotation~\cite{zhou2019continuity}).
+Two self-attention blocks mix these tokens with eight learned latents, and we keep only the latents as the scene code $z\in\R^{8\times768}$ (\cref{fig:uvmethod}b).
+A predictor then receives the pose of a held-out camera, reads $z$ by cross-attention, and predicts the DINOv2 token of that view.
+It never sees the given views themselves, so all it knows about the room must pass through $z$. This pushes $z$ to describe the room rather than the individual frames.
+The design follows SRT~\cite{sajjadi2022srt} and GQN~\cite{eslami2018gqn}, but predicts frozen features instead of pixels~\cite{wei2022maskfeat}.
+No object label and no depth is used. We train on the ARKitScenes training scans with 2 to 8 given views (settings in \cref{app:uv}).
+
+\paragraph{Test.}
+If $z$ really describes the room, it should also know what is in it, although training never mentioned objects.
+We freeze the encoder and fit the same small probes to every representation, for 17 object classes on 549 validation scans:
+\emph{counting} the instances of each class, \emph{locating} the 3D centre of objects that are the only one of their class, and telling which classes a \emph{new camera} would see.
+The baseline that matters most is raw DINOv2 tokens plus a learned pose code. It has the same inputs as our encoder, so a gain over it cannot come from merely knowing where the cameras are.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{What view prediction is worth in views.} Number of views at which raw DINOv2 + pose matches our encoder at $k$, interpolated linearly in $\log_2 k$ on the seed-mean curves. Brackets: range over seeds.}
+\label{tab:uvviews}
+\setlength{\tabcolsep}{5pt}
+\small
+\begin{tabular}{l cc}
+\toprule
+& ours, $k{=}2$ & ours, $k{=}4$ \\
+\midrule
+Counting & 3.3 {\scriptsize[2.7, 4.0]} & 6.4 {\scriptsize[5.5, 7.7]} \\
+Location & 2.6 {\scriptsize[2.5, 2.7]} & 5.2 {\scriptsize[4.9, 5.5]} \\
+New-view visibility & 2.5 {\scriptsize[2.4, 2.6]} & 4.6 {\scriptsize[4.4, 4.9]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Pose helps, and predicting unseen views helps more.}
+Adding poses to raw tokens lowers the error on every task (\cref{fig:uvresults}). At $k{=}4$, location error falls from 1.94 to 1.57\,m.
+Our encoder improves on this again at $k{=}2$ and $k{=}4$, on all three tasks and in every seed: at $k{=}4$ by 0.031 in count error, 0.10\,m in location and 0.005 in AUC.
+\Cref{tab:uvviews} restates these gains in views: four views through our encoder are worth about 6.4 pose-aware raw views for counting, 5.2 for location and 4.6 for visibility.
+The same encoder with random weights is far behind on location and visibility, so the gain comes from the training objective and not from the architecture.
+
+\paragraph{The gain lasts longest where no camera looked.}
+For objects inside a given view, the advantage in location is gone by $k{=}8$ (\cref{fig:uvresults}c).
+For objects inside \emph{no} given view, it persists at every $k$, by 0.08 to 0.21\,m.
+This is exactly the behaviour the objective asks for: a model learns about hidden space when its training asks about hidden space. We build our training pipeline on this lesson.
+
+\paragraph{What pose cannot do.}
+The location error is still 1.47\,m at $k{=}4$.
+One token per image does not say where in the image an object is, and a pose gives only the direction of a ray, not the distance along it.
+At $k{=}16$, outside the training range, raw tokens with pose even locate objects better (1.00 vs.\ 1.11\,m).
+To place things in a room, a model needs tokens for each patch and a depth for each token. This is what we add next.

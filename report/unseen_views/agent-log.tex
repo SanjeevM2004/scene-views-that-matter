@@ -1,0 +1,149 @@
+% ---------------------------------------------------------------------------
+% Agent log (AI-assistance disclosure). Include in the appendix with
+%   \input{agent-log}
+% Needs only packages already loaded by main.tex (enumitem, hyperref).
+% ---------------------------------------------------------------------------
+\clearpage % flush pending appendix floats so the log starts on its own page
+\section{Agent log}
+\label{sec:agent-log}
+
+\paragraph{Tool and model.}
+The project used one AI coding agent: Claude Code (Anthropic's command-line
+agent, versions 2.1.318--2.1.346) running the model Claude Opus~5.5
+(\texttt{claude-opus-5-5}). The agent worked inside the project repository on
+one Windows workstation (RTX~4060, 8\,GB). It could read and write files, run
+shell commands and training jobs, and search the web. It had no access to the
+HPC cluster or to Overleaf.
+
+\paragraph{Scope of this log.}
+The log covers every agent session of the project: 4 sessions from
+5~Nov to 20~Dec~2026, about 270 human prompts and about 2{,}440 agent tool
+calls. Prompts are condensed and paraphrased by phase. Turns unrelated to
+the project (disk clean-up of other folders, tool updates, small talk) are
+left out. The full raw transcripts are kept locally and are available on
+request.
+
+\paragraph{Division of work.}
+\emph{Humans} (the team) posed the research question, chose the datasets,
+proposed the key ideas, made every design decision, and accepted or rejected
+each result. The ideas that came from the team are:
+the relative score ($0$ views $=0$, the 100-view pool $=100\%$),
+the target ladder,
+the 70\% object-found rule,
+streaming (view-by-view) updates,
+the depth-distillation idea with a separate LiDAR depth autoencoder,
+the near-hidden question set with a threshold-based teacher,
+faithful paper-recipe baselines, and
+the two-claim structure of the paper.
+\emph{The agent} wrote and ran the code, trained the models, made the plots,
+explained the math when asked, checked for data leakage and unfair comparisons
+when asked, and drafted the report, slides and repository documentation for
+the team to edit. All numbers in the paper come from scripts in the public
+repository (\texttt{experiments/paper\_stats.py},
+\texttt{experiments/paper\_tables.py},
+\texttt{experiments/paper\_figures.py}), not from text the agent wrote.
+
+\subsection*{Session 1 (5--30 Nov): problem, data, evaluation, first models}
+\begin{description}[leftmargin=0pt,itemsep=2pt,font=\normalfont\itshape]
+\item[Problem framing.] Human: read the proposal; scoring must be relative to
+  0 and 100 views; datasets ScanNet and ARKitScenes, not Ego4D. Agent:
+  proposed geometric, representational and amortized $k^\star$; wrote private
+  notes (git-ignored). Human: add a Gaussian-splatting geometry prior to
+  attention and keep the variance (log-det) term.
+\item[Data pipeline.] Human: write the ARKitScenes downloader; start with
+  20 videos; view one frame next to its depth; find 100 good frames out of
+  ${\sim}1{,}700$ quickly. Agent: wrote the resumable downloader,
+  \texttt{view\_depth.py}, and mesh-voxel coverage with an occlusion test and
+  lazy greedy selection. The agent first back-projected depth, which gave noisy
+  results; this was replaced.
+\item[Evaluation design.] Human: find the flaws in the problem statement and
+  the evaluation before building any model; the agent should not code during
+  planning. Agent: pointed out that ``knowing the room'' needs a target, so we
+  defined the target ladder; proposed fixed probes and a mutual-information
+  score following a NeurIPS~2019 paper the human supplied. Human: use MLP
+  probes; asked how to stop a probe from hiding a bad representation, which
+  led to the position-only control $B(k)$ and the oracle $G(k)$.
+\item[Visual checks.] Human: plot a mesh, voxels, camera pose and occlusion
+  step by step on a mid-complexity room; use conference-style panels. Human
+  tuned the object-visibility threshold over several rounds and fixed it at
+  70\% of what the full pool sees.
+\item[Repository layout.] Human: rename the folders to \texttt{data},
+  \texttt{utils}, \texttt{models}, \texttt{analysis} and \texttt{eval};
+  keep every model importable from \texttt{models/}.
+\item[First models.] Agent: DINOv2 baselines. Human: rejected averaging that
+  used voxel labels to choose tokens (``in the real world we won't know
+  that''), so that idea moved into the fixed probe readout. Human: train a
+  BYOL/InfoNCE model with an anchor to the 100-view representation; then
+  distill LiDAR depth into a second embedding. Human: rejected sensor-depth
+  carving as leakage.
+\item[Baselines and streaming.] Human: compare against VGGT and CUT3R; then
+  noticed that VGGT attends to all views at once and made streaming
+  (view-by-view) updates a hard requirement. Human: presented the
+  depth-attention idea; asked for a separate LiDAR depth autoencoder as
+  teacher. Agent implemented it and saved the related references.
+\item[Teacher views.] Human: the teacher must not be asked about rooms the
+  $k$ views cannot reveal; use a threshold around the seen voxels and add
+  only the frames that see them. This became the near-hidden question set and
+  the threshold-based teacher.
+\item[Object checks.] Human: asked why CUT3R led on object detection and
+  whether false positives were counted. Agent: plotted failure cases and
+  confirmed that the local-precision rule penalises predicting ``surface''
+  everywhere.
+\end{description}
+
+\subsection*{Session 2 (3--11 Dec): fair baselines, ablations, paper, slides}
+\begin{description}[leftmargin=0pt,itemsep=2pt,font=\normalfont\itshape]
+\item[Qualitative analysis.] Human: plots must show what our model can do
+  that controls and baselines cannot; pick test frames at random with at least
+  30\% overlap; add the trained VGGT for fairness; show frame-by-frame rows
+  per model with legends.
+\item[Fairness audit.] Human: asked exactly how the trained VGGT differed
+  from our model. The agent's first answer was wrong about our teacher
+  views, and the human corrected it. Human: baselines must follow their own
+  papers' recipes, with VGGT seeing only the $k$ given frames. Agent:
+  reimplemented VGGT, CUT3R and Point3R in their paper recipes
+  (\texttt{models/faithful.py}); cut the model size and batch size to fit
+  8\,GB.
+\item[Two claims.] Human: show two separate comparisons: (1) their
+  architecture and recipe against our pipeline, and (2) every mixer inside our
+  pipeline; plus a full ablation study and a complexity comparison.
+\item[Paper and slides.] Human: write a two-column conference paper
+  (later the WACV template, 9 pages) giving equal weight to both claims, with
+  the team's architecture figure. The agent drafted it; the human edited and
+  compiled it. Human: 3-slide decks; then added the pose cross-attention
+  results and asked for them in the slides.
+\end{description}
+
+\subsection*{Session 3 (12--13 Dec): report packaging and version control}
+\begin{description}[leftmargin=0pt,itemsep=2pt,font=\normalfont\itshape]
+\item[Report.] Human: make an Overleaf-ready folder; add the pose
+  cross-attention study to the appendix within the 9-page limit.
+\item[Git.] Human: commit to a separate branch
+  (\texttt{research/3d-vision-depth-modeling}) without touching
+  \texttt{main}, and with no AI co-author lines.
+\end{description}
+
+\subsection*{Session 4 (16--20 Dec): publication clean-up}
+\begin{description}[leftmargin=0pt,itemsep=2pt,font=\normalfont\itshape]
+\item[Archive and clean.] Human: copy the whole repository (except data) as
+  a backup, then keep only code tied to the paper and useful extras; remove
+  trial code and wrong or repeated plots; write a README in every folder and
+  a detailed \texttt{data/data.md}. Agent: kept the full snapshot on branch
+  \texttt{archive/full-research-snapshot}; removed 166 files; checked that
+  the paper's statistics, tables and figures still came out byte-identical.
+\item[This log.] Human: asked for this appendix.
+\end{description}
+
+\paragraph{Where the human corrected the agent.}
+The team caught and fixed these agent errors, and we report them for
+transparency:
+(i) the agent wrote code while the team was still planning;
+(ii) a feature-averaging readout used voxel labels (leakage), and was removed;
+(iii) sensor-depth carving used test-time depth, and was removed;
+(iv) VGGT was first evaluated with all views at once, while ours streamed;
+(v) baselines were first trained with our losses instead of their papers'
+recipes;
+(vi) the agent once described our teacher views wrongly;
+(vii) a long run stopped without a restart, so the team asked for resumable
+jobs and plots at every stage.
+Every result in the paper was produced after these fixes.

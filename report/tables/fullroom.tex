@@ -1,0 +1,28 @@
+\begin{table}[h]
+\centering
+\tiny
+\caption{Full-room probe metrics (all labelled voxels, \texttt{evaluate.py}; 20 test rooms). AP at $k$ given frames; IoU on
+voxels no frame saw; object AUC; the proposal's $k_{95}$ and $\tau$ from $A(k)=A_\infty(1-e^{-k/\tau})$.}
+\label{tab:fullroom}
+\setlength{\tabcolsep}{2pt}
+\resizebox{0.85\columnwidth}{!}{%
+\begin{tabular}{l cccc cc cc}
+\toprule
+& \multicolumn{4}{c}{AP $\uparrow$} & unseen & object & & \\
+\cmidrule(lr){2-5}
+Model & $k{=}1$ & $k{=}5$ & $k{=}10$ & $k{=}20$ & IoU@10 & AUC@10 & $k_{95}$ & $\tau$ \\
+\midrule
+Frozen DINOv2 & .482{\tiny$\pm$.056} & .554{\tiny$\pm$.085} & .580{\tiny$\pm$.091} & .604{\tiny$\pm$.086} & .378{\tiny$\pm$.085} & .758{\tiny$\pm$.080} & 14 & 0.82 \\
+(b) streaming prior & .500{\tiny$\pm$.074} & .534{\tiny$\pm$.073} & .542{\tiny$\pm$.072} & .556{\tiny$\pm$.075} & .365{\tiny$\pm$.086} & .728{\tiny$\pm$.064} & 5 & 0.45 \\
+(c) VGGT-style, old & .499{\tiny$\pm$.066} & .567{\tiny$\pm$.090} & .601{\tiny$\pm$.100} & .623{\tiny$\pm$.101} & .376{\tiny$\pm$.074} & .780{\tiny$\pm$.082} & 18 & 0.83 \\
+(d) two-stream, KL & .509{\tiny$\pm$.072} & .579{\tiny$\pm$.090} & .602{\tiny$\pm$.092} & .626{\tiny$\pm$.092} & .392{\tiny$\pm$.081} & .768{\tiny$\pm$.082} & 15 & 0.75 \\
+(e) two-stream, AE & .501{\tiny$\pm$.058} & .576{\tiny$\pm$.083} & .599{\tiny$\pm$.093} & .623{\tiny$\pm$.092} & .392{\tiny$\pm$.084} & .769{\tiny$\pm$.079} & 20 & 0.69 \\
+VGGT mixer & .502{\tiny$\pm$.097} & .593{\tiny$\pm$.091} & .613{\tiny$\pm$.102} & .623{\tiny$\pm$.099} & .398{\tiny$\pm$.083} & .783{\tiny$\pm$.089} & 30 & 0.71 \\
+CUT3R mixer & .491{\tiny$\pm$.096} & .569{\tiny$\pm$.079} & .599{\tiny$\pm$.090} & .615{\tiny$\pm$.094} & .391{\tiny$\pm$.079} & .772{\tiny$\pm$.085} & 30 & 0.75 \\
+Point3R mixer & .495{\tiny$\pm$.080} & .578{\tiny$\pm$.095} & .600{\tiny$\pm$.102} & .620{\tiny$\pm$.103} & .399{\tiny$\pm$.081} & .772{\tiny$\pm$.080} & 15 & 0.73 \\
+\textbf{Ours} & .504{\tiny$\pm$.074} & .597{\tiny$\pm$.085} & .624{\tiny$\pm$.093} & .643{\tiny$\pm$.095} & .399{\tiny$\pm$.077} & .779{\tiny$\pm$.087} & 20 & 0.76 \\
+\midrule
+Position-only control & .482{\tiny$\pm$.071} & .514{\tiny$\pm$.065} & .519{\tiny$\pm$.071} & .525{\tiny$\pm$.073} & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}

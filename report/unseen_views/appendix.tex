@@ -1,0 +1,49 @@
+% Details of the pose study (\cref{sec:unseen}). Included in the one-column appendix.
+\section{The pose study in detail}
+\label{app:uv}
+\label{app:pose}
+
+\cref{fig:posearch} shows every layer of the encoder of \cref{sec:unseen}, the head it is trained with, and the probe that tests it.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/pose_xattn_arch.png}
+\caption{\textbf{Pose cross-attention model.} Top: the scene encoder turns $K$ posed views into eight latents $z$. Bottom left: during training, target poses query $z$ by cross-attention to predict held-out views. Bottom right: the counting probe reads the frozen $z$.}
+\label{fig:posearch}
+\end{figure}
+
+\textbf{Encoder and predictor.} Poses are expressed in a gravity-aligned frame built from the given cameras only, and the same pose MLP serves given and held-out views.
+The target is the layer-normalised DINOv2 token of the held-out view, under a smooth-$\ell_1$ loss. It is fixed, so it cannot collapse.
+All blocks have width 768, six heads, an MLP ratio of 2 and no dropout. The model has 20.7M trainable parameters, 10.7M of them in the encoder.
+We use 4{,}486 training scans, 10\% of them held out for model selection. Each step draws 16 of a scan's 32 views, gives the encoder $k\sim\mathcal U\{2,\dots,8\}$ of them, and predicts the rest.
+We train for 20{,}000 steps with AdamW (batch of 64 scans, weight decay 0.05, gradient clipping at 1.0). The learning rate rises to $3\times10^{-4}$ over 1{,}000 steps and then follows a cosine decay. We keep the checkpoint with the lowest loss at $k{=}4$ on the held-out training scans.
+There, the loss is 0.265, against 0.376 for the mean of the given features and 0.495 for the feature of the nearest camera.
+
+\textbf{Probes.} Each task has its own probe, fitted separately for every representation, $k$ and seed, with the encoder frozen. Within a task, the probe is the same for every representation.
+For counting, one learned query attends to the tokens and a linear layer outputs the 17 expected counts, under a Poisson loss.
+For location and visibility, two cross-attention blocks read the tokens. The query is a learned class embedding for location, under a smooth-$\ell_1$ loss on the 3D centre, and the code of the new camera's pose for visibility, under a binary cross-entropy loss.
+All probes have width 384 and train for 60 epochs with AdamW (batch of 128 scans, learning rate $10^{-3}$, cosine decay). We keep the epoch with the best validation score.
+For raw + pose, the pose MLP is trained together with the probe. The encoder trained on counts has the same architecture, starts from random weights, and is trained together with the counting probe at each $k$.
+Location is tested on 1{,}831 objects, with five fixed view subsets per scan.
+
+\textbf{What we compare.} Raw DINOv2 tokens show what the frozen features already know. Raw tokens plus a \emph{learned} pose code have the same inputs as our encoder, so they show what comes from merely knowing where the cameras are.
+Our encoder with random weights shows what comes from the architecture alone. The encoder trained directly on counts is a reference for what the same network can reach with labels.
+Counting is scored by the mean absolute error on the classes present, where always predicting the training mean gives 1.18. Location is scored by the distance to the true 3D centre, and new-view visibility by ROC-AUC over four held-out cameras.
+
+\cref{fig:posecounts} looks more closely at counting, the task with the largest gain in views.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/pose_xattn_counts.jpg}
+\caption{\textbf{Counting objects from $K$ views} (549 validation scans, 17 classes, mean $\pm1$ s.d.\ over three seeds). Left: count error on the classes present, lower is better. Right: share of exact counts, higher is better. ``Exp1 encoder'' is our view-prediction encoder.}
+\label{fig:posecounts}
+\end{figure}
+
+\textbf{Reading the plot.} On the left, our encoder with 4 views (0.818) matches raw DINOv2 with 8 views (0.815). Against the stronger baseline that also knows the poses, 4 views are worth 6.4 (\cref{tab:uvviews}).
+Its curve lies between raw + pose and the same encoder trained directly on counts, and at $k{=}4$ it closes 58\% of that gap without ever seeing a count.
+On the right, the lead in exact counts is clear for few views and has closed against raw DINOv2 at $k{=}16$, which is outside the training range.
+
+\textbf{Limits.} For object \emph{presence} the code is no better than raw tokens overall (mAP 0.784 vs.\ 0.781 at $k{=}4$), probably because the room type already predicts most classes.
+Visibility labels test the camera frustum and ignore occlusion.
+The backbone, training scans and tasks differ from \cref{sec:exp}, so the numbers of the two studies should not be compared directly.
+We did not test patch rays or depth inside this encoder.

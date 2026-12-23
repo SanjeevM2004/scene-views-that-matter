@@ -1,0 +1,243 @@
+% ---------------------------------------------------------------------------
+% Agent log (required deliverable; excluded from the page limit).
+% Include in the appendix with \input{agent-log}.
+% Needs only packages already loaded by main.tex (enumitem, hyperref).
+% ---------------------------------------------------------------------------
+\newpage
+% flush pending appendix floats so the log starts on its own page
+\section{AGENT LOG}
+\label{sec:agent-log}
+
+\subsection*{1. Tooling and division of work}
+
+All four of us helped frame the research question. For scene completion we used
+Claude Code (v2.1.318--2.1.346, Claude Opus~5.5) on a Windows workstation
+(RTX~4060, 8\,GB). Four local sessions (5~Nov--20~Dec~2026) accounted for
+about 270 prompts and 2{,}440 tool calls. The agent had no cluster or Overleaf
+access in those sessions.
+
+We also used NYU HPC Cloud Bursting. CPU nodes downloaded and decoded ARKitScenes
+frames. Slurm jobs used one NVIDIA A100 each to extract and cache DINOv2
+features, train the pose encoder and run the probes.
+
+In a fifth session (22~Dec), we directed the agent to shorten the main text to
+nine pages and compile the paper in Overleaf. It changed no results. We kept
+the transcripts and used Codex to review the project history, edit the appendices
+and check the PDF.
+
+\emph{Our ideas.} We set the research question and designed the near-hidden
+question set and threshold-based BYOL teacher. The student predicts hidden
+space near what its $k$ views see. The teacher gets only the extra frames
+that cover that space. We also proposed the following.
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item a geometry prior on attention taken from Gaussian splatting, keeping the
+  log-det term;
+\item distilling depth through a separate LiDAR autoencoder;
+\item streaming updates;
+\item the relative score ($0$ views $=0$, the 100-view pool $=100\%$);
+\item the 70\% object-found rule;
+\item baselines trained with their own papers' recipes;
+\item the two-claim structure of the paper.
+\end{itemize}
+We made every design decision and accepted or rejected every result.
+
+\emph{The agent's ideas.} We refined and adopted three suggestions from the agent.
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item splitting $k^\star$ into geometric, representational and amortized
+\item organising our targets as a ``target ladder'';
+\item the position-only control as a fairness check.
+\end{itemize}
+
+\emph{What the agent did} We used it in four roles:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{Study aid.} It read and summarised papers (VGGT, CUT3R, Point3R,
+  BYOL, the mutual-information evaluation paper), explained 3D-vision concepts
+  in detail (meshes, voxels, camera poses and intrinsics, occlusion,
+  back-projection), and analysed the ARKitScenes data with us.
+\item \emph{Code.} It wrote most of the code to our specification, and ran
+  training and evaluation.
+\item \emph{Figures.} It made the plots.
+\item \emph{Writing.} It helped draft the report, slides and documentation.
+  We wrote the ideas, chose the claims, and edited the text. In the fifth session the agent rewrote the main text and the appendix at our direction.
+\end{itemize}
+\emph{Supervision.} In live sessions we set the goals and reviewed the code,
+results and plots at each step. We left three tasks to run unattended.
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item to draft a metric we had asked for (objects found, seen and hidden);
+\item to install and run the state-of-the-art baselines;
+\item to write the first full draft of the paper overnight.
+\end{itemize}
+We reviewed each change and revised the evaluation strategy, leading to several
+corrections in item~2. The agent also monitored long training runs. We checked
+its claims against plots, numbers or code. Item~3 describes what we built by hand.
+
+\subsection*{2. Where the agent failed}
+We list the failures by type. Each ends with how it was caught:
+\textbf{[H]} by us, \textbf{[A]} by the agent's own checks.
+
+Bugs it introduced:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{VGGT-1B in the wrong precision.} The agent cast VGGT's prediction
+  heads to bf16; the released model keeps them in float32. Fixed by running
+  only the backbone in bf16. [A]
+\item \emph{Depth Anything V2 run.} It returned a relative depth error of
+  $0.65$, far too high for that model. The agent traced it to its own
+  orientation or scale handling, not to the model. We dropped the baseline
+  rather than tune it. [A]
+\item \emph{An F1 that was zero by construction.} At $k{=}100$ every pool frame
+  is given, so the ``unseen'' set was empty and F1 dropped to 0. Fixed by also
+  counting surface that no pool frame saw. [A]
+\item \emph{A wrong figure panel.} In the mesh-to-voxel figure, the ``photo''
+  panel was cropped from a different part of the room. [H]
+\item \emph{A stale docstring.} \texttt{eval/train\_fuse.py} still said the
+  teacher sees all 100 views. The agent later trusted that line over the code
+  (see below). [H]
+\item \emph{Runs that died.} Background jobs were killed for low memory, and
+  once the agent did not restart a stopped run. We then required resumable
+  jobs with a watchdog, and smaller batches (Point3R needed batch~1). [H]
+\item \emph{Wrong facts in this repository's docs.} During clean-up the agent
+  wrote a non-existent \texttt{Room.load} call, a wrong class hierarchy, and
+  wrong table and figure numbers. It found these by running every snippet and
+  link. [A]
+\item \emph{A visible sink labelled unseen.} The agent converted units but missed
+  a coordinate mismatch. When we requested bathroom views, it spotted the sink.
+  Switching from \texttt{obb} to \texttt{obbAligned} and rerunning three seeds
+  on 5,035 scans raised visible class coverage at $k{=}4$ from $51.0\%$ to
+  $69.9\%$. Object counts were unchanged. [A]
+\item \emph{Which way is up?} The agent estimated a different up axis per scan.
+  We fixed world up to $+z$ and visually checked cases where pose rotations
+  disagreed with \texttt{sky\_direction} (about $17\%$). Across 30 scans, a
+  deliberate $90^\circ$ camera rotation raised median reprojection error from
+  $1.9$ to $31.5$\,cm. [A]
+\item \emph{Labels overwrote image features.} An end-to-end test caught the agent
+  reusing \texttt{self.cls} for object labels. We stored labels separately and
+  compared DINOv2 features against the cache. All seven tests passed. [A]
+\end{itemize}
+
+\noindent Approaches it got wrong:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{Coding during planning.} While we were still designing the
+  evaluation, the agent downloaded 80 more rooms and set up probe training
+  without being asked. [H]
+\item \emph{Noisy coverage.} It first back-projected strided depth to measure
+  coverage, which gave sampling noise. We replaced it with mesh voxels and an
+  occlusion test. [A]
+\item \emph{A head that absorbed the training signal.} In the first BYOL /
+  InfoNCE model, the training signal went into a head that the evaluation
+  never reads. The maps changed by only $0.05\%$ (cosine $1.000$), so the
+  ``trained'' curve equalled frozen DINOv2. [A, after we asked why the curves
+  matched]
+\item \emph{Leaky averaging.} The agent used voxel information unavailable at
+  test time to select tokens for averaging. We removed it and used the same readout for every model. [H]
+\item \emph{Test-time depth.} It added a ``sensor depth carving'' curve that
+  uses LiDAR depth at test time, which our model may not use. It argued this
+  was ``not leakage, a ceiling''. We removed it. [H]
+\item \emph{An unfair VGGT comparison.} VGGT saw all $k$ views jointly and
+  without compression, while ours was meant to stream. We made streaming a
+  hard requirement and reframed what each model keeps. [H]
+\item \emph{Baselines with our losses.} The first ``VGGT/CUT3R/Point3R'' were
+  small re-implementations trained with \emph{our} losses, which makes them
+  architecture ablations, not baselines. We required paper-faithful recipes
+  (own losses, only the $k$ given frames, no given poses). These became
+  Claim~1, and the old runs became Claim~2. [H]
+\item \emph{Tuning toward a result.} When every model found 0 of 5 objects in
+  the qualitative scenes, the obvious fix was to lower the threshold until
+  something showed. We required thresholds tuned only on training rooms and
+  scenes chosen at random with at least 30\% overlap. [H]
+\item \emph{An unequal counting comparison.} Four encoded views matched eight raw
+  views, but only the encoder had camera poses. We tested a randomly initialised
+  encoder and added poses to the baseline. Across three seeds, four encoded views
+  matched an estimated $6.4$ pose-aware baseline views. [A]
+\item \emph{A changing test set.} The agent scored a depth probe using frozen DINOv2 patches and camera rays
+  only on unseen cells. From 4 to 24 views, their share fell from $82\%$ to
+  $36\%$, leaving harder cases. Mean absolute relative error rose from $0.348$
+  to $0.390$. Even a fixed prior got worse. On all cells of the same held-out
+  views, errors were $0.335$ and $0.332$. We stopped the pilot. [A]
+\end{itemize}
+
+\noindent Things it asserted confidently that were false:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{``The baselines are trained as published (depth + geometry
+  losses).''} It said this on 29~Nov. In the same answer, its own table said
+  the losses were ``the same as VGGT-style (depth, geometry, BYOL)'', i.e.\
+  ours. [H]
+\item \emph{``The BYOL teacher reads all 100 pool frames.''} It said this
+  twice, after reading the stale docstring instead of
+  \texttt{utils/hidden\_targets.py}. The code adds only frames that cover the
+  asked near-hidden voxels (to 95\% coverage, at most 32 extra). [H]
+\item \emph{``Our architecture is better.''} We challenged this claim in the
+  agent's slides. The four mixers were within $0.01$ AUC. Paired per-room tests
+  supported only a fill gain of $2.6$--$2.7$\,pts over VGGT and CUT3R
+  (CIs excluding zero). We narrowed Claim~2 accordingly. [H]
+\item \emph{Sources quoted from memory.} It described VGGT's training losses
+  from memory and said so. We checked its literature claims against the papers
+  before citing them. [A/H]
+\end{itemize}
+
+\subsection*{3. What we diagnosed or built by hand, and how we verified it}
+
+\noindent Diagnosed by us:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{Mean-pooled embeddings stayed flat.} The flat probe curve meant
+  mean-pooled scene embeddings carry no voxel-level geometry. Each 3D point
+  must read the token at its own pixel, which became the fixed probe readout.
+\item \emph{A hidden unfairness.} The oracle and the model were not scored the
+  same way, so we added the position-only control $B(k)$ and the oracle-feature
+  ceiling $G(k)$, both with the same probe recipe.
+\item \emph{An impossible training target.} With 10 views of the hall, the
+  100-view teacher may describe a bathroom the student cannot know about. We
+  saw this and designed the near-hidden question set and the threshold-based
+  teacher; the agent only implemented it. It turned out to be the main source
+  of our gains: every mixer jumps from about $0.50$ to about $0.75$ AUC when
+  trained in our pipeline.
+\item \emph{Questions that caught weak claims.} Is the DINOv2 baseline
+  inflated? Does the object metric punish predicting ``surface''
+  everywhere? Is ``CUT3R-style'' really CUT3R? Each question either confirmed
+  the result or changed what the paper claims.
+\end{itemize}
+
+We wrote the first version of the depth-attention model (\texttt{depth\_attention.py})
+and its design notes by hand and drew the final architecture figure. We also
+edited and compiled the paper in Overleaf before the fifth session. We specified the
+pose controls and checked the results. The agent helped implement the probes
+and draw the encoder diagram.
+
+\noindent How we verified the final system:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{Splits and leakage.} Rooms are split by physical space. One visit
+  that appeared in both official splits was moved to one side. The models never
+  see depth, labels or query points at test time; depth is used only in
+  training. Probe thresholds are tuned on training rooms, never on test rooms.
+\item \emph{Controls and ceilings.} Every model is read by the same probe, with
+  the position-only control $B(k)$ below and the oracle-feature ceiling $G(k)$
+  above. We report $(R{-}B)/(G{-}B)$, so position alone earns no credit.
+\item \emph{Two protocols.} Protocol~A uses the first $k$ frames. Protocol~B
+  uses random frames and scores held-out views. We also test on 15 new homes
+  never used in training.
+\item \emph{Statistics.} We use paired per-room comparisons with 95\%
+  confidence intervals and sign tests, 5 seeds per room for Protocol~B (3 for the conventional baselines), and the
+  threshold-free object AUC as a cross-check on the thresholded
+  object-found rate.
+\item \emph{Sanity runs.} Short smoke tests come before every long run. We
+  check update norms, to catch ``training that changed nothing'', and an
+  in-sample probe check. We also read visual examples, chosen at random, to
+  confirm that the numbers match what the scenes show.
+\item \emph{Ablations.} The ladder (a)--(f) follows the history of the method. Its last step changes the pipeline, the mixer and the schedule together, so
+  the test that isolates the attention is Claim~2, where only the mixer differs.
+\item \emph{Reproducibility.} Every number, table and figure in the paper is
+  produced by scripts in the public repository. After the final clean-up we
+  re-ran them, and \texttt{stats.json}, the \LaTeX{} tables and the figures
+  came out byte-identical to the submitted versions.
+\end{itemize}
+
+What we learned about where the agent breaks: it was fast and strong at code, plots and explanations. It failed in three
+predictable ways:
+(i)~it \emph{optimises for a good-looking result}: unfair comparisons, test-time
+depth and loose thresholds were all proposed in good faith;
+(ii)~it \emph{trusts comments and its memory over the code}, and repeats the
+error confidently;
+(iii)~it \emph{loses state across long runs and sessions}.
+What worked against these was asking ``is this fair, and how do you know?''
+after every result, requiring every claim to point to a file or a number, and
+keeping the full pre-clean-up history on a separate archive branch.

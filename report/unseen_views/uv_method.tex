@@ -1,0 +1,78 @@
+% Method figure. Panel (a) is drawn to scale from the ARKitScenes annotation and trajectory of scan 42446535.
+\begin{tikzpicture}[font=\scriptsize,text=uvink,>={Stealth[length=1.5mm,width=1.2mm]},line cap=round,
+  flow/.style={->,uvsoft,line width=.55pt},
+  blk/.style={draw=uvsoft!70,fill=white,line width=.5pt,rounded corners=1.2pt,align=center,inner sep=2pt},
+  enc/.style={blk,draw=uvours,fill=uvours!12},
+  prd/.style={blk,draw=uvpose,fill=uvpose!12},
+  img/.style={inner sep=0pt,line width=.9pt}]
+\useasboundingbox (0,-.12) rectangle (17.42,4.9);
+% ---------------------------------------------------------------- (a) room plan, 1 m = 1.5 cm
+\begin{scope}[shift={(1.15,2.45)},scale=1.5]
+  \tikzset{obj/.style={fill=uvgrid,draw=uvsoft!80,line width=.5pt}}
+  \draw[obj] (-.03,.53)--(.19,.18)--(.77,.57)--(.54,.91)--cycle;
+  \draw[obj] (.84,-.30)--(1.20,-.06)--(.90,.38)--(.55,.14)--cycle;
+  \draw[obj] (.02,-1.07)--(.36,-1.57)--(1.63,-.70)--(1.30,-.20)--cycle;
+  \draw[draw=uvpose,fill=uvpose!10,dashed,line width=.7pt] (-.15,-1.22)--(.17,-1.00)--(-.08,-.64)--(-.40,-.86)--cycle;
+  \newcommand{\uvcam}[5]{% x, y, heading, length, colour
+    \fill[#5,opacity=.16] (#1,#2)--++(#3-31:#4) arc[start angle=#3-31,end angle=#3+31,radius=#4]--cycle;
+    \draw[#5,line width=.45pt] (#1,#2)--++(#3-31:#4) (#1,#2)--++(#3+31:#4);
+    \fill[#5] (#1,#2) circle[radius=.038];}
+  \uvcam{.051}{.102}{-3.1}{.50}{uvours}
+  \uvcam{-.423}{-.085}{69.5}{.42}{uvours}
+  \uvcam{.347}{-.093}{-36.7}{.47}{uvours}
+  \uvcam{.499}{-.578}{-151.7}{.60}{uvpose}
+  \node at (.37,.56) {toilet};
+  \node at (.93,.06) {sink};
+  \node at (.98,-.80) {bathtub};
+  \node[align=center,text=uvink] at (-.34,-1.52) {shelf: in no\\[-1pt]given view};
+  \draw[uvink,line width=.6pt] (1.08,-1.50)--(1.58,-1.50) node[midway,above=-1pt] {0.5\,m};
+\end{scope}
+\node[anchor=west] at (-.05,4.75) {\textbf{(a)} One room, three given views};
+\fill[uvours] (.1,4.33) circle[radius=.055]; \node[anchor=west] at (.15,4.33) {given};
+\fill[uvpose] (1.2,4.33) circle[radius=.055]; \node[anchor=west] at (1.25,4.33) {held out};
+% ---------------------------------------------------------------- (b) training and evaluation
+\node[anchor=west] at (4.35,4.75) {\textbf{(b)} Learning to predict unseen views};
+\foreach \f/\y in {00/3.70,13/2.45,26/1.20}
+  \node[img,draw=uvours] (v\f) at (5.15,\y) {\includegraphics[width=1.42cm]{unseen_views/uv_view_\f.png}};
+\node[text=uvsoft] at (5.15,.38) {$k$ given views};
+\node[blk,minimum width=.62cm,minimum height=3.35cm] (dino) at (6.75,2.45) {\rotatebox{90}{DINOv2-B (frozen)}};
+\foreach \f in {00,13,26} \draw[flow] (v\f.east)--(v\f.east-|dino.west);
+\node[circle,draw=uvsoft,line width=.5pt,inner sep=.6pt] (plus) at (7.62,2.45) {$+$};
+\node[blk] (pmlp) at (7.62,1.15) {pose\\[-1pt]MLP};
+\node[text=uvsoft,align=center] (gp) at (7.62,.38) {given poses};
+\draw[flow] (gp)--(pmlp); \draw[flow] (pmlp)--(plus); \draw[flow] (dino)--(plus);
+\node[enc,minimum width=.95cm,minimum height=2.2cm] (encoder) at (8.75,2.45) {\rotatebox{90}{\parbox{2cm}{\centering Scene encoder\\[-1pt]{\tiny 2-layer transformer}}}};
+\draw[flow] (plus)--(encoder);
+\foreach \i in {0,...,7} \draw[draw=white,fill=uvours,line width=.5pt] (9.78,1.65+.2*\i) rectangle ++(.2,.2);
+\node[anchor=south] at (9.88,3.24) {$z$};
+\node[text=uvsoft,align=center] at (9.88,1.32) {8 latents};
+\draw[flow] (encoder.east)--(9.75,2.45);
+% training branch
+\fill[uvpose!5,rounded corners=2pt] (10.75,2.62) rectangle (17.4,4.80);
+\node[anchor=north west,text=uvink] at (10.80,4.78) {\textbf{Training} (no labels, no depth)};
+\node[prd,minimum height=.72cm,minimum width=1.25cm] (pred) at (11.65,3.18) {view\\[-1pt]predictor};
+\draw[flow] (10.02,2.75)--(10.38,2.75)|-(pred.west);
+\node[text=uvsoft] (tp) at (11.65,4.02) {held-out pose};
+\draw[flow] (tp)--(pred);
+\foreach \i in {0,...,3} \draw[draw=white,fill=uvpose!75,line width=.4pt] (12.83,2.82+.18*\i) rectangle ++(.18,.18);
+\draw[flow] (pred)--(12.80,3.18);
+\node[text=uvsoft] at (12.92,3.75) {predicted};
+\node[draw=uvpose,line width=.5pt,rounded corners=1.2pt,inner sep=2pt,fill=white] (loss) at (13.72,3.18) {$\ell_1$};
+\draw[uvsoft,line width=.55pt,<->] (13.04,3.18)--(loss.west);
+\foreach \i in {0,...,3} \draw[draw=white,fill=uvsoft!80,line width=.4pt] (14.40,2.82+.18*\i) rectangle ++(.18,.18);
+\draw[uvsoft,line width=.55pt,<->] (loss.east)--(14.37,3.18);
+\node[text=uvsoft] at (14.49,3.75) {true};
+\node[blk,minimum height=.72cm] (dino2) at (15.33,3.18) {DINOv2};
+\draw[flow] (dino2)--(14.61,3.18);
+\node[img,draw=uvpose] (v30) at (16.72,3.18) {\includegraphics[width=1.12cm]{unseen_views/uv_view_30.png}};
+\draw[flow] (v30)--(dino2);
+\node[text=uvsoft] at (16.72,3.93) {held-out view};
+% evaluation branch
+\fill[uvours!5,rounded corners=2pt] (10.75,.12) rectangle (17.4,2.44);
+\node[anchor=north west,text=uvink] at (10.80,2.42) {\textbf{Evaluation} (encoder frozen)};
+\node[blk,minimum height=.72cm,minimum width=1.25cm] (probe) at (11.65,1.08) {small\\[-1pt]probe};
+\draw[flow] (10.02,2.15)--(10.38,2.15)|-(probe.west);
+\foreach \y/\t in {1.72/{How many objects of each class?},1.08/{Where is each object in 3D?},.44/{Which objects would a new camera see?}}{
+  \node[anchor=west] at (12.95,\y) {\t};
+  \draw[flow] (probe.east)--(12.55,1.08)|-(12.95,\y);}
+\end{tikzpicture}
